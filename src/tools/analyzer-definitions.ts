@@ -174,6 +174,65 @@ export function registerAnalyzerDefinitionTools(
   );
 
   server.tool(
+    "cortex_update_analyzer",
+    "Update the name, configuration, rate limits, or job cache of an enabled analyzer in the current organization.",
+    {
+      analyzerId: z
+        .string().max(65_536)
+        .describe("The enabled analyzer's ID from cortex_list_analyzers"),
+      name: z.string().max(65_536).optional().describe("New analyzer name"),
+      configuration: z
+        .record(z.string().max(65_536), boundedJsonValue)
+        .refine(value => Object.keys(value).length <= 500, "Too many configuration fields")
+        .optional()
+        .describe("Configuration key-value pairs to update"),
+      rate: z.number().int().min(0).optional().describe("Maximum analyzer calls per rate unit"),
+      rateUnit: z.enum(["Day", "Hour", "Minute"]).optional().describe("Rate limit unit"),
+      jobCache: z.number().int().min(0).nullable().optional().describe("Cache duration in minutes, or null to disable caching"),
+    },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async ({ analyzerId, name, configuration, rate, rateUnit, jobCache }) => {
+      const update = { name, configuration, rate, rateUnit, jobCache };
+      if (Object.values(update).every((value) => value === undefined)) {
+        return {
+          content: [{ type: "text" as const, text: formatCortexData("At least one analyzer field must be provided for update") }],
+          isError: true,
+        };
+      }
+
+      try {
+        const analyzer = await client.updateAnalyzer(analyzerId, update);
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatCortexData({
+                id: analyzer.id,
+                name: analyzer.name,
+                configurationKeys: Object.keys(configuration ?? {}),
+                rate: analyzer.rate,
+                rateUnit: analyzer.rateUnit,
+                jobCache: analyzer.jobCache,
+                message: `Analyzer "${analyzer.name}" updated successfully.`,
+              }),
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatCortexData(`Error updating analyzer: ${error instanceof Error ? error.message : String(error)}`),
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
     "cortex_disable_analyzer",
     "Disable (remove) an enabled analyzer from the current organization. DESTRUCTIVE: requires confirm=true.",
     {

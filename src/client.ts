@@ -19,6 +19,7 @@ import type {
   CortexStatus,
   Organization,
   CortexUser,
+  UpdateAnalyzerRequest,
 } from "./types.js";
 
 /**
@@ -356,6 +357,20 @@ export class CortexClient {
           rateUnit: data.rateUnit ?? "Day",
           jobCache: data.jobCache ?? 10,
         }),
+      },
+    );
+  }
+
+  async updateAnalyzer(analyzerId: string, data: UpdateAnalyzerRequest): Promise<Analyzer> {
+    if (Object.values(data).every((value) => value === undefined)) {
+      throw new Error("At least one analyzer field must be provided for update");
+    }
+
+    return this.request<Analyzer>(
+      `/analyzer/${encodeURIComponent(analyzerId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(data),
       },
     );
   }

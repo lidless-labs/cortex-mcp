@@ -209,3 +209,11 @@ export interface EnableWorkerRequest {
   rateUnit?: string;
   jobCache?: number;
 }
+
+export interface UpdateAnalyzerRequest {
+  name?: string;
+  configuration?: Record<string, unknown>;
+  rate?: number;
+  rateUnit?: string;
+  jobCache?: number | null;
+}

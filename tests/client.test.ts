@@ -152,6 +152,41 @@ describe("CortexClient", () => {
     });
   });
 
+  describe("updateAnalyzer", () => {
+    it("patches the enabled analyzer with the requested fields", async () => {
+      const updated: Analyzer = { ...mockAnalyzer, name: "Renamed", rate: 25, rateUnit: "Hour", jobCache: 0 };
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify(updated), { status: 200 }),
+      );
+
+      const request = {
+        name: "Renamed",
+        configuration: { apiKey: "obviously-fake-key-for-test" }, // content-guard: allow secret/api-key-assignment
+        rate: 25,
+        rateUnit: "Hour",
+        jobCache: null,
+      };
+      await client.updateAnalyzer("VirusTotal_GetReport_3_1", request);
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://cortex.example.com:9001/api/analyzer/VirusTotal_GetReport_3_1",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify(request),
+        }),
+      );
+    });
+
+    it("rejects an empty update before making a request", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+      await expect(client.updateAnalyzer("VirusTotal_GetReport_3_1", {})).rejects.toThrow(
+        "At least one analyzer field must be provided",
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe("runAnalyzer", () => {
     it("should submit an observable for analysis", async () => {
       const submittedJob: Job = { ...mockJob, status: "Waiting" };
