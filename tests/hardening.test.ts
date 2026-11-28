@@ -44,6 +44,7 @@ describe("request policy", () => {
     (c: CortexClient) => c.updateOrganization("example", { status: "Locked" }),
     (c: CortexClient) => c.createUser({ login: "example", name: "example", organization: "example", roles: ["read"] }),
     (c: CortexClient) => c.enableAnalyzer({ name: "example", configuration: {} }),
+    (c: CortexClient) => c.updateAnalyzer("example", { name: "example" }),
     (c: CortexClient) => c.enableResponder({ name: "example", configuration: {} }),
     (c: CortexClient) => c.runAnalyzer("example", { dataType: "hash", data: "example", tlp: 2, pap: 2 }),
     (c: CortexClient) => c.deleteJob("example"),
@@ -280,12 +281,23 @@ it("reports an error if every cleanup deletion fails", async () => {
 
 it("bounds arbitrary configuration values before invoking a handler", () => {
   const { metadata } = capture(registerAnalyzerDefinitionTools, new CortexClient(config));
-  const schema = metadata.get("cortex_enable_analyzer").schema.configuration;
-  expect(schema.safeParse({ example: "valid" }).success).toBe(true);
-  expect(schema.safeParse({ example: "x".repeat(65_537) }).success).toBe(false);
+  const enableSchema = metadata.get("cortex_enable_analyzer").schema;
+  const updateSchema = metadata.get("cortex_update_analyzer").schema;
+  expect(enableSchema.configuration.safeParse({ example: "valid" }).success).toBe(true);
+  expect(enableSchema.configuration.safeParse({ example: "x".repeat(65_537) }).success).toBe(false);
   let nested: unknown = "example";
   for (let i = 0; i < 30; i++) nested = { example: nested };
-  expect(schema.safeParse({ example: nested }).success).toBe(false);
+  expect(enableSchema.configuration.safeParse({ example: nested }).success).toBe(false);
+  expect(updateSchema.configuration.safeParse({ example: nested }).success).toBe(false);
+  expect(updateSchema.name.safeParse("").success).toBe(false);
+  expect(updateSchema.rate.safeParse(-1).success).toBe(false);
+  expect(updateSchema.jobCache.safeParse(-1).success).toBe(false);
+  for (const schema of [enableSchema.rateUnit, updateSchema.rateUnit]) {
+    for (const unit of ["Second", "Minute", "Hour", "Day", "Month"]) {
+      expect(schema.safeParse(unit).success).toBe(true);
+    }
+    expect(schema.safeParse("Week").success).toBe(false);
+  }
 });
 
 it("preserves credential-presence flags while omitting credential values", async () => {

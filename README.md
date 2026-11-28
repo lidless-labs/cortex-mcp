@@ -22,7 +22,7 @@
   <img src="https://shieldcn.dev/badge/license-MIT-green.svg" alt="MIT License">
 </p>
 
-cortex-mcp is a Model Context Protocol (MCP) server for [Cortex](https://docs.strangebee.com/cortex/), the observable analysis and active-response engine from StrangeBee/TheHive Project. It exists because analysts already drive Cortex by hand through its web UI or raw REST API, and an AI client can do that work faster: detonate an indicator across every applicable analyzer, aggregate the taxonomy verdicts, and pull artifacts without anyone clicking through a dozen jobs. It differs from a generic HTTP bridge by exposing Cortex's real domain model as 30 typed MCP tools, auto-detecting observable data types, fanning out analysis with a cap, and gating every destructive action (responders, deletes, file reads) behind explicit confirmation.
+cortex-mcp is a Model Context Protocol (MCP) server for [Cortex](https://docs.strangebee.com/cortex/), the observable analysis and active-response engine from StrangeBee/TheHive Project. It exists because analysts already drive Cortex by hand through its web UI or raw REST API, and an AI client can do that work faster: detonate an indicator across every applicable analyzer, aggregate the taxonomy verdicts, and pull artifacts without anyone clicking through a dozen jobs. It differs from a generic HTTP bridge by exposing Cortex's real domain model as 31 typed MCP tools, auto-detecting observable data types, fanning out analysis with a cap, and gating every destructive action (responders, deletes, file reads) behind explicit confirmation.
 
 ## What it does
 
@@ -167,7 +167,7 @@ export CORTEX_API_KEY=your-org-admin-key
 npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source checkout
 ```
 
-## MCP Tools (30)
+## MCP Tools (31)
 
 ### Status
 
@@ -191,6 +191,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 |------|-------------|
 | `cortex_list_analyzer_definitions` | Browse all available analyzer definitions with filtering (by data type, free/no-config, search) |
 | `cortex_enable_analyzer` | Enable an analyzer definition in the current org with configuration |
+| `cortex_update_analyzer` | Update an enabled analyzer's name, configuration, rate limits, or job cache; configuration keys merge into existing settings, omitted keys are kept, and removing a key requires disabling and re-enabling |
 | `cortex_disable_analyzer` | Disable (remove) an enabled analyzer (destructive; requires `confirm=true`) |
 
 ### Job Tools

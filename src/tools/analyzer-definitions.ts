@@ -2,6 +2,19 @@ import { formatCortexData, boundedJsonValue } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CortexClient } from "../client.js";
+import { RATE_UNITS } from "../types.js";
+
+function redactConfigurationValues(message: string, configuration: unknown): string {
+  const values: string[] = [];
+  const visit = (value: unknown): void => {
+    if (typeof value === "string" && value.length >= 4) values.push(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") Object.values(value).forEach(visit);
+  };
+  visit(configuration);
+  return [...new Set(values)].sort((a, b) => b.length - a.length)
+    .reduce((text, value) => text.split(value).join("[redacted]"), message);
+}
 
 export function registerAnalyzerDefinitionTools(
   server: McpServer,
@@ -122,7 +135,7 @@ export function registerAnalyzerDefinitionTools(
         .default(100)
         .describe("Rate limit: max jobs per rate unit (default: 100)"),
       rateUnit: z
-        .enum(["Day", "Hour", "Minute"])
+        .enum(RATE_UNITS)
         .default("Day")
         .describe("Rate limit unit (default: Day)"),
       jobCache: z
@@ -165,6 +178,70 @@ export function registerAnalyzerDefinitionTools(
             {
               type: "text" as const,
               text: formatCortexData(`Error enabling analyzer: ${error instanceof Error ? error.message : String(error)}`),
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
+    "cortex_update_analyzer",
+    "Update the name, configuration, rate limits, or job cache of an enabled analyzer in the current organization.",
+    {
+      analyzerId: z
+        .string().max(65_536)
+        .describe("The enabled analyzer's ID from cortex_list_analyzers"),
+      name: z.string().min(1).max(65_536).optional().describe("New analyzer name"),
+      configuration: z
+        .record(z.string().max(65_536), boundedJsonValue)
+        .refine(value => Object.keys(value).length <= 500, "Too many configuration fields")
+        .optional()
+        .describe("Configuration keys are merged into the existing settings; omitted keys are kept. Removing a key requires disabling and re-enabling the analyzer."),
+      rate: z.number().int().min(0).optional().describe("Maximum analyzer calls per rate unit"),
+      rateUnit: z.enum(RATE_UNITS).optional().describe("Rate limit unit"),
+      jobCache: z.number().int().min(0).nullable().optional().describe("Cache duration in minutes, or null to disable caching"),
+    },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async ({ analyzerId, name, configuration, rate, rateUnit, jobCache }) => {
+      const hasConfiguration = configuration !== undefined && Object.keys(configuration).length > 0;
+      const update = { name, configuration: hasConfiguration ? configuration : undefined, rate, rateUnit, jobCache };
+      if (Object.values(update).every((value) => value === undefined)) {
+        return {
+          content: [{ type: "text" as const, text: formatCortexData("At least one analyzer field must be provided for update") }],
+          isError: true,
+        };
+      }
+
+      try {
+        const analyzer = await client.updateAnalyzer(analyzerId, update);
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatCortexData({
+                id: analyzer.id,
+                name: analyzer.name,
+                configurationKeys: Object.keys(configuration ?? {}),
+                rate: analyzer.rate,
+                rateUnit: analyzer.rateUnit,
+                jobCache: analyzer.jobCache,
+                message: `Analyzer "${analyzer.name}" updated successfully.`,
+              }),
+            },
+          ],
+        };
+      } catch (error) {
+        const message = redactConfigurationValues(
+          error instanceof Error ? error.message : String(error),
+          configuration,
+        );
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatCortexData(`Error updating analyzer: ${message}`),
             },
           ],
           isError: true,

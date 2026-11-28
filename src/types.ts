@@ -6,7 +6,7 @@ export interface Analyzer {
   dataTypeList: string[];
   cortexIds?: string[];
   rate?: number;
-  rateUnit?: string;
+  rateUnit?: RateUnit;
   maxTlp?: number;
   maxPap?: number;
   createdBy?: string;
@@ -17,7 +17,7 @@ export interface Analyzer {
   configuration?: Record<string, unknown>;
   baseConfig?: string;
   dockerImage?: string;
-  jobCache?: number;
+  jobCache?: number | null;
   type?: string;
 }
 
@@ -206,6 +206,17 @@ export interface EnableWorkerRequest {
   name: string;
   configuration: Record<string, unknown>;
   rate?: number;
-  rateUnit?: string;
+  rateUnit?: RateUnit;
   jobCache?: number;
+}
+
+export const RATE_UNITS = ["Second", "Minute", "Hour", "Day", "Month"] as const;
+export type RateUnit = (typeof RATE_UNITS)[number];
+
+export interface UpdateAnalyzerRequest {
+  name?: string;
+  configuration?: Record<string, unknown>;
+  rate?: number;
+  rateUnit?: RateUnit;
+  jobCache?: number | null;
 }

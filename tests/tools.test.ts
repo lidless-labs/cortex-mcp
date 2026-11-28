@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CortexClient } from "../src/client.js";
 import { registerAnalyzerTools } from "../src/tools/analyzers.js";
+import { registerAnalyzerDefinitionTools } from "../src/tools/analyzer-definitions.js";
 import { registerJobTools } from "../src/tools/jobs.js";
 import { registerResponderTools } from "../src/tools/responders.js";
 import { registerBulkTools } from "../src/tools/bulk.js";
@@ -128,6 +129,7 @@ function createMockClient(
   return {
     listAnalyzers: vi.fn<(dataType?: string, options?: { limit?: number; offset?: number }) => Promise<Analyzer[]>>(),
     getAnalyzer: vi.fn<(id: string) => Promise<Analyzer>>(),
+    updateAnalyzer: vi.fn<(id: string, data: unknown) => Promise<Analyzer>>(),
     runAnalyzer: vi.fn<(id: string, data: unknown) => Promise<Job>>(),
     getJob: vi.fn<(id: string) => Promise<Job>>(),
     getJobReport: vi.fn<(id: string) => Promise<JobReport>>(),
@@ -303,6 +305,100 @@ describe("Analyzer Tools", () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("No analyzer found");
+    });
+  });
+});
+
+describe("Analyzer Definition Tools", () => {
+  let client: ReturnType<typeof createMockClient>;
+  let tools: Map<string, ToolHandler>;
+
+  beforeEach(() => {
+    client = createMockClient() as unknown as ReturnType<typeof createMockClient>;
+    tools = captureTools(registerAnalyzerDefinitionTools, client as unknown as CortexClient);
+  });
+
+  describe("cortex_update_analyzer", () => {
+    it("rejects an empty update before calling the client", async () => {
+      const result = await tools.get("cortex_update_analyzer")!({ analyzerId: "analyzer-example" });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("At least one analyzer field");
+      const emptyConfiguration = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: {},
+      });
+      expect(emptyConfiguration.isError).toBe(true);
+      expect(emptyConfiguration.content[0].text).toContain("At least one analyzer field");
+      expect(client.updateAnalyzer).not.toHaveBeenCalled();
+    });
+
+    it("returns changed configuration keys and settings without configuration values", async () => {
+      const fixtureValue = "clearly-fake-config-value";
+      const analyzer: Analyzer = {
+        ...mockAnalyzers[0],
+        id: "analyzer-example",
+        name: "Updated analyzer",
+        rate: 25,
+        rateUnit: "Hour",
+        jobCache: 0,
+        configuration: { token: fixtureValue, polling_interval: 60 },
+      };
+      vi.mocked(client.updateAnalyzer).mockResolvedValue(analyzer);
+
+      const result = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: { token: fixtureValue, polling_interval: 60 },
+        rate: 25,
+        rateUnit: "Hour",
+        jobCache: 0,
+      });
+      const parsed = parseData(result.content[0].text);
+
+      expect(client.updateAnalyzer).toHaveBeenCalledWith("analyzer-example", {
+        name: undefined,
+        configuration: { token: fixtureValue, polling_interval: 60 },
+        rate: 25,
+        rateUnit: "Hour",
+        jobCache: 0,
+      });
+      expect(parsed).toMatchObject({
+        id: "analyzer-example",
+        configurationKeys: ["token", "polling_interval"],
+        rate: 25,
+        rateUnit: "Hour",
+        jobCache: 0,
+      });
+      expect(result.content[0].text).not.toContain(fixtureValue);
+      expect(result.content[0].text).not.toContain("polling_interval\":60");
+    });
+
+    it("omits configuration values from errors", async () => {
+      const distinctiveValue = "distinctive-config-value-do-not-return";
+      vi.mocked(client.updateAnalyzer).mockRejectedValue(
+        new Error(`Update failed while handling ${distinctiveValue}`),
+      );
+
+      const result = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: { token: distinctiveValue },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("Update failed");
+      expect(result.content[0].text).not.toContain(distinctiveValue);
+    });
+
+    it("preserves HTTP error text when a short numeric configuration value is set", async () => {
+      vi.mocked(client.updateAnalyzer).mockRejectedValue(new Error("Cortex API error: HTTP 404"));
+
+      const result = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: { max_tlp: 4 },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("HTTP 404");
     });
   });
 });
