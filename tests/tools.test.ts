@@ -126,7 +126,7 @@ function createMockClient(
   } = {},
 ) {
   return {
-    listAnalyzers: vi.fn<() => Promise<Analyzer[]>>(),
+    listAnalyzers: vi.fn<(dataType?: string, options?: { limit?: number; offset?: number }) => Promise<Analyzer[]>>(),
     getAnalyzer: vi.fn<(id: string) => Promise<Analyzer>>(),
     runAnalyzer: vi.fn<(id: string, data: unknown) => Promise<Job>>(),
     getJob: vi.fn<(id: string) => Promise<Job>>(),
@@ -195,7 +195,9 @@ describe("Analyzer Tools", () => {
     });
 
     it("should filter analyzers by dataType", async () => {
-      (client as any).listAnalyzers.mockResolvedValue(mockAnalyzers);
+      (client as any).listAnalyzers.mockResolvedValue(
+        mockAnalyzers.filter((analyzer) => analyzer.dataTypeList.includes("ip")),
+      );
 
       const handler = tools.get("cortex_list_analyzers")!;
       const result = await handler({ dataType: "ip" });
@@ -204,6 +206,23 @@ describe("Analyzer Tools", () => {
       expect(parsed).toHaveLength(2);
       expect(parsed.map((a: any) => a.name)).toContain("VirusTotal_GetReport");
       expect(parsed.map((a: any) => a.name)).toContain("AbuseIPDB");
+      expect((client as any).listAnalyzers).toHaveBeenCalledWith("ip", {
+        limit: undefined,
+        offset: undefined,
+      });
+    });
+
+    it("passes paging arguments to the client", async () => {
+      (client as any).listAnalyzers.mockResolvedValue(mockAnalyzers.slice(1, 2));
+
+      const handler = tools.get("cortex_list_analyzers")!;
+      const result = await handler({ limit: 10, offset: 10 });
+
+      expect(parseData(result.content[0].text)).toHaveLength(1);
+      expect((client as any).listAnalyzers).toHaveBeenCalledWith(undefined, {
+        limit: 10,
+        offset: 10,
+      });
     });
 
     it("should handle errors gracefully", async () => {
