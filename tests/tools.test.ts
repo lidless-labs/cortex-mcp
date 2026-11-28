@@ -126,7 +126,7 @@ function createMockClient(
   } = {},
 ) {
   return {
-    listAnalyzers: vi.fn<() => Promise<Analyzer[]>>(),
+    listAnalyzers: vi.fn<(dataType?: string, options?: { limit?: number; offset?: number }) => Promise<Analyzer[]>>(),
     getAnalyzer: vi.fn<(id: string) => Promise<Analyzer>>(),
     runAnalyzer: vi.fn<(id: string, data: unknown) => Promise<Job>>(),
     getJob: vi.fn<(id: string) => Promise<Job>>(),

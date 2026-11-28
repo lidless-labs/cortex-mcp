@@ -9,7 +9,7 @@ export function registerOrganizationTools(
 ): void {
   server.tool(
     "cortex_list_organizations",
-    "List organizations (requires superadmin API key via CORTEX_SUPERADMIN_KEY). Results may be paged; pass limit (1-500) and offset, then increase offset by limit for the next page. If only offset is given, limit defaults to 100; if only limit is given, offset defaults to 0.",
+    "List organizations (requires superadmin API key via CORTEX_SUPERADMIN_KEY). Without limit or offset, Cortex returns its default page of 10. Pass limit (1-500) and offset to request a page, then increase offset by limit for the next page. Offset-only requests use this client's default limit of 100; limit-only requests start at offset 0.",
     {
       limit: z.number().int().min(1).max(500).optional().describe("Maximum results for this page (1-500)"),
       offset: z.number().int().min(0).optional().describe("Number of results to skip; increase by limit for the next page"),

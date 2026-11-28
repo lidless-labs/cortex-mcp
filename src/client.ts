@@ -52,17 +52,29 @@ interface ListOptions {
   offset?: number;
 }
 
+const DEFAULT_PAGE_SIZE = 100;
+
+function validateListOptions({ limit, offset }: ListOptions): void {
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 500)) {
+    throw new Error("List limit must be an integer between 1 and 500");
+  }
+  if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
+    throw new Error("List offset must be a non-negative integer");
+  }
+}
+
 function withRange(path: string, { limit, offset }: ListOptions): string {
   if (limit === undefined && offset === undefined) return path;
   const start = offset ?? 0;
-  const end = start + (limit ?? 100);
-  return `${path}?range=${start}-${end}`;
+  const end = start + (limit ?? DEFAULT_PAGE_SIZE);
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}range=${start}-${end}`;
 }
 
 function pageItems<T>(items: T[], { limit, offset }: ListOptions): T[] {
   if (limit === undefined && offset === undefined) return items;
   const start = offset ?? 0;
-  return items.slice(start, start + (limit ?? 100));
+  return items.slice(start, start + (limit ?? DEFAULT_PAGE_SIZE));
 }
 
 export interface CredentialStore {
@@ -252,14 +264,16 @@ export class CortexClient {
   // ── Analyzer methods ──
 
   async listAnalyzers(dataType?: string, options: ListOptions = {}): Promise<Analyzer[]> {
+    validateListOptions(options);
     const rangePath = (path: string) => withRange(path, options);
     if (!dataType) return this.request<Analyzer[]>(rangePath("/analyzer"));
 
     try {
-      return await this.request<Analyzer[]>(rangePath(`/analyzer/type/${encodeURIComponent(dataType)}`));
+      const analyzers = await this.request<Analyzer[]>(`/analyzer/type/${encodeURIComponent(dataType)}`);
+      return pageItems(analyzers, options);
     } catch (error) {
-      if (!(error instanceof Error) || error.message !== "Cortex API error: Resource not found") throw error;
-      const analyzers = await this.request<Analyzer[]>("/analyzer");
+      if (!(error instanceof Error) || !("status" in error) || error.status !== 404) throw error;
+      const analyzers = await this.request<Analyzer[]>("/analyzer?range=all");
       return pageItems(analyzers.filter((analyzer) => analyzer.dataTypeList.includes(dataType)), options);
     }
   }
@@ -501,6 +515,7 @@ export class CortexClient {
   }
 
   async listOrganizations(options: ListOptions = {}): Promise<Organization[]> {
+    validateListOptions(options);
     return this.request<Organization[]>(withRange("/organization", options), {}, true);
   }
 
@@ -548,6 +563,7 @@ export class CortexClient {
   // ── User methods (superadmin for cross-org, org admin for own org) ──
 
   async listUsers(options: ListOptions = {}): Promise<CortexUser[]> {
+    validateListOptions(options);
     return this.request<CortexUser[]>(withRange("/user", options), {}, true);
   }
 

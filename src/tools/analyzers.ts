@@ -43,7 +43,7 @@ export function registerAnalyzerTools(
 ): void {
   server.tool(
     "cortex_list_analyzers",
-    "List enabled analyzers, optionally filtered by data type. Results may be paged; pass limit (1-500) and offset to request a page, then increase offset by limit for the next page. If only offset is given, limit defaults to 100; if only limit is given, offset defaults to 0.",
+    "List enabled analyzers, optionally filtered by data type. Without limit or offset, the unfiltered list uses Cortex's default page of 10; a type-filtered list returns all matches. Pass limit (1-500) and offset to request a page, then increase offset by limit for the next page. Offset-only requests use this client's default limit of 100; limit-only requests start at offset 0.",
     {
       dataType: z
         .string().max(65_536)
