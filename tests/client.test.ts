@@ -155,35 +155,61 @@ describe("CortexClient", () => {
   describe("updateAnalyzer", () => {
     it("patches the enabled analyzer with the requested fields", async () => {
       const updated: Analyzer = { ...mockAnalyzer, name: "Renamed", rate: 25, rateUnit: "Hour", jobCache: 0 };
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-        new Response(JSON.stringify(updated), { status: 200 }),
-      );
+      const existingConfiguration = { apiKey: "obviously-fake-key-for-test", check_tlp: true }; // content-guard: allow secret/api-key-assignment
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ...mockAnalyzer, configuration: existingConfiguration }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify(updated), { status: 200 }));
 
       const request = {
         name: "Renamed",
-        configuration: { apiKey: "obviously-fake-key-for-test" }, // content-guard: allow secret/api-key-assignment
+        configuration: { polling_interval: 60 },
         rate: 25,
         rateUnit: "Hour",
         jobCache: null,
       };
       await client.updateAnalyzer("VirusTotal_GetReport_3_1", request);
 
-      expect(fetch).toHaveBeenCalledWith(
+      expect(fetch).toHaveBeenNthCalledWith(
+        1,
+        "https://cortex.example.com:9001/api/analyzer/VirusTotal_GetReport_3_1",
+        expect.anything(),
+      );
+      expect(fetch).toHaveBeenNthCalledWith(
+        2,
         "https://cortex.example.com:9001/api/analyzer/VirusTotal_GetReport_3_1",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify(request),
+          body: JSON.stringify({
+            ...request,
+            configuration: { ...existingConfiguration, polling_interval: 60 },
+          }),
         }),
       );
     });
 
-    it("rejects an empty update before making a request", async () => {
+    it("rejects empty fields or an empty configuration before making a request", async () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch");
 
       await expect(client.updateAnalyzer("VirusTotal_GetReport_3_1", {})).rejects.toThrow(
         "At least one analyzer field must be provided",
       );
+      await expect(client.updateAnalyzer("VirusTotal_GetReport_3_1", { configuration: {} })).rejects.toThrow(
+        "At least one analyzer field must be provided",
+      );
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it("omits an empty configuration when another field is updated", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...mockAnalyzer, name: "Renamed" }), { status: 200 }),
+      );
+
+      await client.updateAnalyzer("VirusTotal_GetReport_3_1", { name: "Renamed", configuration: {} });
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://cortex.example.com:9001/api/analyzer/VirusTotal_GetReport_3_1",
+        expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "Renamed" }) }),
+      );
     });
   });
 

@@ -347,6 +347,22 @@ describe("Analyzer Definition Tools", () => {
       expect(result.content[0].text).not.toContain(fixtureValue);
       expect(result.content[0].text).not.toContain("polling_interval\":60");
     });
+
+    it("omits configuration values from errors", async () => {
+      const distinctiveValue = "distinctive-config-value-do-not-return";
+      vi.mocked(client.updateAnalyzer).mockRejectedValue(
+        new Error(`Update failed while handling ${distinctiveValue}`),
+      );
+
+      const result = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: { token: distinctiveValue },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("Update failed");
+      expect(result.content[0].text).not.toContain(distinctiveValue);
+    });
   });
 });
 

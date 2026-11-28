@@ -2,6 +2,20 @@ import { formatCortexData, boundedJsonValue } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CortexClient } from "../client.js";
+import { RATE_UNITS } from "../types.js";
+
+function redactConfigurationValues(message: string, configuration: unknown): string {
+  const values: string[] = [];
+  const visit = (value: unknown): void => {
+    if (typeof value === "string" && value.length > 0) values.push(value);
+    else if (typeof value === "number" || typeof value === "boolean") values.push(String(value));
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") Object.values(value).forEach(visit);
+  };
+  visit(configuration);
+  return [...new Set(values)].sort((a, b) => b.length - a.length)
+    .reduce((text, value) => text.split(value).join("[redacted]"), message);
+}
 
 export function registerAnalyzerDefinitionTools(
   server: McpServer,
@@ -122,7 +136,7 @@ export function registerAnalyzerDefinitionTools(
         .default(100)
         .describe("Rate limit: max jobs per rate unit (default: 100)"),
       rateUnit: z
-        .enum(["Day", "Hour", "Minute"])
+        .enum(RATE_UNITS)
         .default("Day")
         .describe("Rate limit unit (default: Day)"),
       jobCache: z
@@ -180,14 +194,14 @@ export function registerAnalyzerDefinitionTools(
       analyzerId: z
         .string().max(65_536)
         .describe("The enabled analyzer's ID from cortex_list_analyzers"),
-      name: z.string().max(65_536).optional().describe("New analyzer name"),
+      name: z.string().min(1).max(65_536).optional().describe("New analyzer name"),
       configuration: z
         .record(z.string().max(65_536), boundedJsonValue)
         .refine(value => Object.keys(value).length <= 500, "Too many configuration fields")
         .optional()
         .describe("Configuration key-value pairs to update"),
       rate: z.number().int().min(0).optional().describe("Maximum analyzer calls per rate unit"),
-      rateUnit: z.enum(["Day", "Hour", "Minute"]).optional().describe("Rate limit unit"),
+      rateUnit: z.enum(RATE_UNITS).optional().describe("Rate limit unit"),
       jobCache: z.number().int().min(0).nullable().optional().describe("Cache duration in minutes, or null to disable caching"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -219,11 +233,15 @@ export function registerAnalyzerDefinitionTools(
           ],
         };
       } catch (error) {
+        const message = redactConfigurationValues(
+          error instanceof Error ? error.message : String(error),
+          configuration,
+        );
         return {
           content: [
             {
               type: "text" as const,
-              text: formatCortexData(`Error updating analyzer: ${error instanceof Error ? error.message : String(error)}`),
+              text: formatCortexData(`Error updating analyzer: ${message}`),
             },
           ],
           isError: true,

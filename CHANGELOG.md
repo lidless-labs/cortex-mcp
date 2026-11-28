@@ -6,6 +6,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added `cortex_update_analyzer` to update an enabled analyzer's name,
+  configuration, rate limits, and job cache. Configuration updates preserve
+  existing settings and the tool reports changed keys without returning values.
+
 ## [1.3.4]
 
 ### Fixed
