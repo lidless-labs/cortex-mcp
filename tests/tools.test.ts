@@ -127,7 +127,7 @@ function createMockClient(
   } = {},
 ) {
   return {
-    listAnalyzers: vi.fn<() => Promise<Analyzer[]>>(),
+    listAnalyzers: vi.fn<(dataType?: string, options?: { limit?: number; offset?: number }) => Promise<Analyzer[]>>(),
     getAnalyzer: vi.fn<(id: string) => Promise<Analyzer>>(),
     updateAnalyzer: vi.fn<(id: string, data: unknown) => Promise<Analyzer>>(),
     runAnalyzer: vi.fn<(id: string, data: unknown) => Promise<Job>>(),
@@ -197,7 +197,9 @@ describe("Analyzer Tools", () => {
     });
 
     it("should filter analyzers by dataType", async () => {
-      (client as any).listAnalyzers.mockResolvedValue(mockAnalyzers);
+      (client as any).listAnalyzers.mockResolvedValue(
+        mockAnalyzers.filter((analyzer) => analyzer.dataTypeList.includes("ip")),
+      );
 
       const handler = tools.get("cortex_list_analyzers")!;
       const result = await handler({ dataType: "ip" });
@@ -206,6 +208,23 @@ describe("Analyzer Tools", () => {
       expect(parsed).toHaveLength(2);
       expect(parsed.map((a: any) => a.name)).toContain("VirusTotal_GetReport");
       expect(parsed.map((a: any) => a.name)).toContain("AbuseIPDB");
+      expect((client as any).listAnalyzers).toHaveBeenCalledWith("ip", {
+        limit: undefined,
+        offset: undefined,
+      });
+    });
+
+    it("passes paging arguments to the client", async () => {
+      (client as any).listAnalyzers.mockResolvedValue(mockAnalyzers.slice(1, 2));
+
+      const handler = tools.get("cortex_list_analyzers")!;
+      const result = await handler({ limit: 10, offset: 10 });
+
+      expect(parseData(result.content[0].text)).toHaveLength(1);
+      expect((client as any).listAnalyzers).toHaveBeenCalledWith(undefined, {
+        limit: 10,
+        offset: 10,
+      });
     });
 
     it("should handle errors gracefully", async () => {
@@ -305,6 +324,12 @@ describe("Analyzer Definition Tools", () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("At least one analyzer field");
+      const emptyConfiguration = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: {},
+      });
+      expect(emptyConfiguration.isError).toBe(true);
+      expect(emptyConfiguration.content[0].text).toContain("At least one analyzer field");
       expect(client.updateAnalyzer).not.toHaveBeenCalled();
     });
 
@@ -362,6 +387,18 @@ describe("Analyzer Definition Tools", () => {
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("Update failed");
       expect(result.content[0].text).not.toContain(distinctiveValue);
+    });
+
+    it("preserves HTTP error text when a short numeric configuration value is set", async () => {
+      vi.mocked(client.updateAnalyzer).mockRejectedValue(new Error("Cortex API error: HTTP 404"));
+
+      const result = await tools.get("cortex_update_analyzer")!({
+        analyzerId: "analyzer-example",
+        configuration: { max_tlp: 4 },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("HTTP 404");
     });
   });
 });

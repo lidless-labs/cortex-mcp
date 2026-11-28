@@ -7,8 +7,7 @@ import { RATE_UNITS } from "../types.js";
 function redactConfigurationValues(message: string, configuration: unknown): string {
   const values: string[] = [];
   const visit = (value: unknown): void => {
-    if (typeof value === "string" && value.length > 0) values.push(value);
-    else if (typeof value === "number" || typeof value === "boolean") values.push(String(value));
+    if (typeof value === "string" && value.length >= 4) values.push(value);
     else if (Array.isArray(value)) value.forEach(visit);
     else if (value && typeof value === "object") Object.values(value).forEach(visit);
   };
@@ -199,14 +198,15 @@ export function registerAnalyzerDefinitionTools(
         .record(z.string().max(65_536), boundedJsonValue)
         .refine(value => Object.keys(value).length <= 500, "Too many configuration fields")
         .optional()
-        .describe("Configuration key-value pairs to update"),
+        .describe("Configuration keys are merged into the existing settings; omitted keys are kept. Removing a key requires disabling and re-enabling the analyzer."),
       rate: z.number().int().min(0).optional().describe("Maximum analyzer calls per rate unit"),
       rateUnit: z.enum(RATE_UNITS).optional().describe("Rate limit unit"),
       jobCache: z.number().int().min(0).nullable().optional().describe("Cache duration in minutes, or null to disable caching"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async ({ analyzerId, name, configuration, rate, rateUnit, jobCache }) => {
-      const update = { name, configuration, rate, rateUnit, jobCache };
+      const hasConfiguration = configuration !== undefined && Object.keys(configuration).length > 0;
+      const update = { name, configuration: hasConfiguration ? configuration : undefined, rate, rateUnit, jobCache };
       if (Object.values(update).every((value) => value === undefined)) {
         return {
           content: [{ type: "text" as const, text: formatCortexData("At least one analyzer field must be provided for update") }],

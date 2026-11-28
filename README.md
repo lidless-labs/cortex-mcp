@@ -179,7 +179,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_list_analyzers` | List all enabled analyzers, optionally filtered by data type |
+| `cortex_list_analyzers` | List enabled analyzers, optionally filtered by data type; unfiltered requests without paging use Cortex's default page of 10, while type-filtered requests return all matches; offset-only paging uses this client's default limit of 100 |
 | `cortex_get_analyzer` | Get details about a specific analyzer by ID |
 | `cortex_run_analyzer` | Submit an observable to a specific analyzer for analysis |
 | `cortex_run_analyzer_by_name` | Run an analyzer by name instead of ID (convenience wrapper) |
@@ -191,7 +191,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 |------|-------------|
 | `cortex_list_analyzer_definitions` | Browse all available analyzer definitions with filtering (by data type, free/no-config, search) |
 | `cortex_enable_analyzer` | Enable an analyzer definition in the current org with configuration |
-| `cortex_update_analyzer` | Update an enabled analyzer's name, configuration, rate limits, or job cache |
+| `cortex_update_analyzer` | Update an enabled analyzer's name, configuration, rate limits, or job cache; configuration keys merge into existing settings, omitted keys are kept, and removing a key requires disabling and re-enabling |
 | `cortex_disable_analyzer` | Disable (remove) an enabled analyzer (destructive; requires `confirm=true`) |
 
 ### Job Tools
@@ -231,7 +231,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_list_organizations` | List all organizations |
+| `cortex_list_organizations` | List organizations; without paging Cortex returns its default page of 10; offset-only paging uses this client's default limit of 100 |
 | `cortex_get_organization` | Get organization details |
 | `cortex_create_organization` | Create a new organization |
 | `cortex_update_organization` | Update organization description or status |
@@ -240,7 +240,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_list_users` | List all users across organizations |
+| `cortex_list_users` | List users across organizations; without paging Cortex returns its default page of 10; offset-only paging uses this client's default limit of 100 |
 | `cortex_get_user` | Get user details |
 | `cortex_create_user` | Create a new user in an organization |
 | `cortex_renew_user_key` | Rotate a key through an operator-configured credential store (requires `confirm=true`, returns a receipt) |

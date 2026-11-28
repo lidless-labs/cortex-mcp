@@ -11,6 +11,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Added `cortex_update_analyzer` to update an enabled analyzer's name,
   configuration, rate limits, and job cache. Configuration updates preserve
   existing settings and the tool reports changed keys without returning values.
+- Analyzer type filtering now uses Cortex's server-side endpoint, with a local
+  fallback for older Cortex versions. Analyzer, user and organization lists
+  support paging with `limit` and `offset`.
 
 ## [1.3.4]
 
