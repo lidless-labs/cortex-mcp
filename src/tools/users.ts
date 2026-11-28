@@ -9,10 +9,13 @@ export function registerUserTools(
 ): void {
   server.tool(
     "cortex_list_users",
-    "List all users across organizations (requires superadmin API key via CORTEX_SUPERADMIN_KEY)",
-    {},
+    "List users across organizations (requires superadmin API key via CORTEX_SUPERADMIN_KEY). Results may be paged; pass limit (1-500) and offset, then increase offset by limit for the next page. If only offset is given, limit defaults to 100; if only limit is given, offset defaults to 0.",
+    {
+      limit: z.number().int().min(1).max(500).optional().describe("Maximum results for this page (1-500)"),
+      offset: z.number().int().min(0).optional().describe("Number of results to skip; increase by limit for the next page"),
+    },
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async () => {
+    async ({ limit, offset }) => {
       try {
         if (!client.superadminAvailable) {
           return {
@@ -26,7 +29,7 @@ export function registerUserTools(
           };
         }
 
-        const users = await client.listUsers();
+        const users = await client.listUsers({ limit, offset });
         const summary = users.map((u) => ({
           id: u.id,
           name: u.name,

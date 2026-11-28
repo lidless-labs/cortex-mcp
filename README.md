@@ -179,7 +179,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_list_analyzers` | List all enabled analyzers, optionally filtered by data type |
+| `cortex_list_analyzers` | List enabled analyzers, optionally filtered by data type; results may be paged with `limit` (1-500) and `offset` (increase `offset` by `limit` for the next page; offset-only requests default to 100 results) |
 | `cortex_get_analyzer` | Get details about a specific analyzer by ID |
 | `cortex_run_analyzer` | Submit an observable to a specific analyzer for analysis |
 | `cortex_run_analyzer_by_name` | Run an analyzer by name instead of ID (convenience wrapper) |
@@ -230,7 +230,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_list_organizations` | List all organizations |
+| `cortex_list_organizations` | List organizations; results may be paged with `limit` (1-500) and `offset` (increase `offset` by `limit` for the next page; offset-only requests default to 100 results) |
 | `cortex_get_organization` | Get organization details |
 | `cortex_create_organization` | Create a new organization |
 | `cortex_update_organization` | Update organization description or status |
@@ -239,7 +239,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_list_users` | List all users across organizations |
+| `cortex_list_users` | List users across organizations; results may be paged with `limit` (1-500) and `offset` (increase `offset` by `limit` for the next page; offset-only requests default to 100 results) |
 | `cortex_get_user` | Get user details |
 | `cortex_create_user` | Create a new user in an organization |
 | `cortex_renew_user_key` | Rotate a key through an operator-configured credential store (requires `confirm=true`, returns a receipt) |

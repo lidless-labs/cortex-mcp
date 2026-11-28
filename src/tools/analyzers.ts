@@ -43,7 +43,7 @@ export function registerAnalyzerTools(
 ): void {
   server.tool(
     "cortex_list_analyzers",
-    "List all enabled analyzers, optionally filtered by data type",
+    "List enabled analyzers, optionally filtered by data type. Results may be paged; pass limit (1-500) and offset to request a page, then increase offset by limit for the next page. If only offset is given, limit defaults to 100; if only limit is given, offset defaults to 0.",
     {
       dataType: z
         .string().max(65_536)
@@ -51,17 +51,13 @@ export function registerAnalyzerTools(
         .describe(
           "Filter by supported data type (ip, domain, hash, url, file, mail, fqdn, etc.)",
         ),
+      limit: z.number().int().min(1).max(500).optional().describe("Maximum results for this page (1-500)"),
+      offset: z.number().int().min(0).optional().describe("Number of results to skip; increase by limit for the next page"),
     },
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async ({ dataType }) => {
+    async ({ dataType, limit, offset }) => {
       try {
-        let analyzers = await client.listAnalyzers();
-
-        if (dataType) {
-          analyzers = analyzers.filter((a) =>
-            a.dataTypeList.includes(dataType),
-          );
-        }
+        const analyzers = await client.listAnalyzers(dataType, { limit, offset });
 
         const summary = analyzers.map((a) => ({
           id: a.id,

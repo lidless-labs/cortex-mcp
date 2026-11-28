@@ -47,6 +47,24 @@ interface JsonRequestOptions {
   body?: string;
 }
 
+interface ListOptions {
+  limit?: number;
+  offset?: number;
+}
+
+function withRange(path: string, { limit, offset }: ListOptions): string {
+  if (limit === undefined && offset === undefined) return path;
+  const start = offset ?? 0;
+  const end = start + (limit ?? 100);
+  return `${path}?range=${start}-${end}`;
+}
+
+function pageItems<T>(items: T[], { limit, offset }: ListOptions): T[] {
+  if (limit === undefined && offset === undefined) return items;
+  const start = offset ?? 0;
+  return items.slice(start, start + (limit ?? 100));
+}
+
 export interface CredentialStore {
   /** Persist directly to an operator-approved store without logging key material. */
   put(userId: string, key: string): Promise<{ reference: string }>;
@@ -233,8 +251,17 @@ export class CortexClient {
 
   // ── Analyzer methods ──
 
-  async listAnalyzers(): Promise<Analyzer[]> {
-    return this.request<Analyzer[]>("/analyzer");
+  async listAnalyzers(dataType?: string, options: ListOptions = {}): Promise<Analyzer[]> {
+    const rangePath = (path: string) => withRange(path, options);
+    if (!dataType) return this.request<Analyzer[]>(rangePath("/analyzer"));
+
+    try {
+      return await this.request<Analyzer[]>(rangePath(`/analyzer/type/${encodeURIComponent(dataType)}`));
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "Cortex API error: Resource not found") throw error;
+      const analyzers = await this.request<Analyzer[]>("/analyzer");
+      return pageItems(analyzers.filter((analyzer) => analyzer.dataTypeList.includes(dataType)), options);
+    }
   }
 
   async getAnalyzer(analyzerId: string): Promise<Analyzer> {
@@ -473,8 +500,8 @@ export class CortexClient {
     return !!this.config.superadminKey;
   }
 
-  async listOrganizations(): Promise<Organization[]> {
-    return this.request<Organization[]>("/organization", {}, true);
+  async listOrganizations(options: ListOptions = {}): Promise<Organization[]> {
+    return this.request<Organization[]>(withRange("/organization", options), {}, true);
   }
 
   async getOrganization(orgId: string): Promise<Organization> {
@@ -520,8 +547,8 @@ export class CortexClient {
 
   // ── User methods (superadmin for cross-org, org admin for own org) ──
 
-  async listUsers(): Promise<CortexUser[]> {
-    return this.request<CortexUser[]>("/user", {}, true);
+  async listUsers(options: ListOptions = {}): Promise<CortexUser[]> {
+    return this.request<CortexUser[]>(withRange("/user", options), {}, true);
   }
 
   async getUser(userId: string): Promise<CortexUser> {

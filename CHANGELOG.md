@@ -6,6 +6,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Analyzer type filtering now uses Cortex's server-side endpoint, with a local
+  fallback for older Cortex versions. Analyzer, user and organization lists
+  support paging with `limit` and `offset`.
+
 ## [1.3.4]
 
 ### Fixed

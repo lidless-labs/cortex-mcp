@@ -134,6 +134,51 @@ describe("CortexClient", () => {
         }),
       );
     });
+
+    it("uses Cortex's server-side analyzer type filter", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify([mockAnalyzer]), { status: 200 }),
+      );
+
+      await client.listAnalyzers("ip");
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://cortex.example.com:9001/api/analyzer/type/ip",
+        expect.anything(),
+      );
+    });
+
+    it("falls back to local analyzer type filtering only when the endpoint is missing", async () => {
+      const domainOnlyAnalyzer = { ...mockAnalyzer, id: "DomainOnly_1_0", dataTypeList: ["domain"] };
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(new Response("", { status: 404 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify([mockAnalyzer, domainOnlyAnalyzer]), { status: 200 }));
+
+      await expect(client.listAnalyzers("ip")).resolves.toEqual([mockAnalyzer]);
+      expect(fetch).toHaveBeenNthCalledWith(
+        1,
+        "https://cortex.example.com:9001/api/analyzer/type/ip",
+        expect.anything(),
+      );
+      expect(fetch).toHaveBeenNthCalledWith(
+        2,
+        "https://cortex.example.com:9001/api/analyzer",
+        expect.anything(),
+      );
+    });
+
+    it("sends a requested analyzer range", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify([mockAnalyzer]), { status: 200 }),
+      );
+
+      await client.listAnalyzers(undefined, { limit: 10, offset: 10 });
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://cortex.example.com:9001/api/analyzer?range=10-20",
+        expect.anything(),
+      );
+    });
   });
 
   describe("getAnalyzer", () => {
@@ -147,6 +192,34 @@ describe("CortexClient", () => {
       expect(result).toEqual(mockAnalyzer);
       expect(fetch).toHaveBeenCalledWith(
         "https://cortex.example.com:9001/api/analyzer/VirusTotal_GetReport_3_1",
+        expect.anything(),
+      );
+    });
+  });
+
+  describe("listOrganizations and listUsers paging", () => {
+    it("passes the requested range to organizations", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("[]", { status: 200 }),
+      );
+
+      await client.listOrganizations({ limit: 10, offset: 10 });
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://cortex.example.com:9001/api/organization?range=10-20",
+        expect.anything(),
+      );
+    });
+
+    it("passes the requested range to users", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("[]", { status: 200 }),
+      );
+
+      await client.listUsers({ limit: 10, offset: 10 });
+
+      expect(fetch).toHaveBeenCalledWith(
+        "https://cortex.example.com:9001/api/user?range=10-20",
         expect.anything(),
       );
     });
