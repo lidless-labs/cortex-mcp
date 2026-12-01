@@ -1,5 +1,6 @@
 import { formatCortexData } from "../safety.js";
 import { z } from "zod";
+import { waitForToolReport } from "../tool-budget.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CortexClient } from "../client.js";
 import type { JobReport, Taxonomy } from "../types.js";
@@ -98,7 +99,7 @@ export function registerBulkTools(
         .min(1)
         .max(3600)
         .default(300)
-        .describe("Timeout in seconds per analyzer (default: 300)"),
+        .describe("Requested report wait in seconds per analyzer (default: 300). The server may return job IDs sooner for polling."),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async ({ data, dataType: explicitType, analyzers: analyzerAllowlist, fanOut, maxAnalyzers, tlp, pap, timeout }) => {
@@ -233,8 +234,8 @@ export function registerBulkTools(
         // (indexing into `submitted` by position is order-aligned and robust).
         const reports = await Promise.allSettled(
           submitted.map(async ({ analyzer, jobId }) => {
-            const report = await client.waitAndGetReport(jobId, timeout);
-            return { analyzer, report };
+            const report = await waitForToolReport(client, jobId, timeout);
+            return { analyzer, jobId, report };
           }),
         );
 
@@ -243,13 +244,24 @@ export function registerBulkTools(
         const allTaxonomies: Array<Taxonomy & { analyzer: string }> = [];
         const results: Array<{
           analyzer: string;
+          jobId: string;
           status: JobReport["status"] | "Error";
+          state?: "running";
+          message?: string;
           taxonomies: string[];
         }> = [];
 
         reports.forEach((result, i) => {
           if (result.status === "fulfilled") {
-            const { analyzer, report } = result.value;
+            const { analyzer, jobId, report } = result.value;
+            if (!report || report.status === "Waiting" || report.status === "InProgress") {
+              results.push({
+                jobId, analyzer, status: report?.status ?? "InProgress", state: "running",
+                message: "Job is still running. Use cortex_get_job to check its status.",
+                taxonomies: [],
+              });
+              return;
+            }
             if (report.status === "Failure" || report.status === "Deleted") {
               analyzersFailed++;
             }
@@ -259,6 +271,7 @@ export function registerBulkTools(
             );
             results.push({
               analyzer,
+              jobId,
               status: report.status,
               taxonomies: taxonomies.map(
                 (t) =>
@@ -268,7 +281,8 @@ export function registerBulkTools(
           } else {
             analyzersFailed++;
             results.push({
-              analyzer: submitted[i]?.analyzer ?? "unknown",
+              analyzer: submitted[i].analyzer,
+              jobId: submitted[i].jobId,
               status: "Error",
               taxonomies: [
                 `Error: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
@@ -292,6 +306,7 @@ export function registerBulkTools(
               type: "text" as const,
               text: formatCortexData(
                 {
+                  pendingJobIds: results.filter((result) => result.state === "running").map((result) => result.jobId),
                   observable: { dataType, data, autoDetected },
                   analyzersRun: submitted.length,
                   analyzersFailed,

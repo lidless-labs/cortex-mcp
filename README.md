@@ -167,6 +167,32 @@ export CORTEX_API_KEY=your-org-admin-key
 npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source checkout
 ```
 
+### Streamable HTTP
+
+To connect an MCP client over HTTP, keep the Cortex credentials configured and
+start the same binary with `CORTEX_MCP_TRANSPORT=http`. Set
+`CORTEX_MCP_HTTP_TOKEN` to a randomly generated token of at least 32 characters,
+distinct from both Cortex API keys. Point the client at
+`http://127.0.0.1:3000/mcp` and configure its `Authorization: Bearer …` header
+with that token. The listener binds to IPv4 loopback and caps POST bodies at
+1 MiB. Use stdio for larger file payloads.
+
+### Tool deadlines and output
+
+On the default MCP path, one 55-second budget covers each tool's Cortex
+requests and result preparation. The wait tools share a shorter 50-second
+budget and return known job IDs with a still-running status when work is
+pending. Poll `cortex_get_job` and fetch completed reports with
+`cortex_get_job_report`. HTTP also applies a 55-second deadline to each
+authorized POST, including body reading. Cancellation stops supported local
+I/O and does not cancel a job already submitted to Cortex. Timing applies
+while the Node event loop can run and through preparation of the MCP response.
+
+Serialized tool results are capped at 90,000 UTF-8 bytes. A truncation marker
+indicates when to narrow the request. Stdio operators can set
+`CORTEX_MCP_STDIO_LONG_WAITS=true` to use the longer requested waits on the
+two wait tools.
+
 ## MCP Tools (31)
 
 ### Status
@@ -200,7 +226,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 |------|-------------|
 | `cortex_get_job` | Get the status and details of an analysis job |
 | `cortex_get_job_report` | Get the full report of a completed analysis job |
-| `cortex_wait_and_get_report` | Wait for a job to complete and return the report |
+| `cortex_wait_and_get_report` | Wait for a job report or return the job ID for polling |
 | `cortex_list_jobs` | List recent analysis jobs with optional filters |
 | `cortex_get_job_artifacts` | Get artifacts (extracted IOCs) from a completed job |
 | `cortex_delete_job` | Delete a specific job (destructive; requires `confirm=true`) |
@@ -225,7 +251,7 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 
 | Tool | Description |
 |------|-------------|
-| `cortex_analyze_observable` | Run analyzers against an observable (auto-detected data type) and aggregate taxonomy results. Pass an `analyzers` allowlist, or `fanOut=true` to run all applicable analyzers (capped by `CORTEX_MAX_FANOUT`) |
+| `cortex_analyze_observable` | Run analyzers against an observable (auto-detected data type) and aggregate taxonomy results or return pending job IDs. Pass an `analyzers` allowlist, or `fanOut=true` to run all applicable analyzers (capped by `CORTEX_MAX_FANOUT`) |
 
 ### Organization Management (superadmin)
 
@@ -274,7 +300,11 @@ npx -y -p thehive-cortex-mcp cortex-mcp     # or `npm start` from a source check
 | `CORTEX_ALLOW_PRIVATE_TARGETS` | No | `false` | Accepts `true` or `false`. Explicit operator permission to submit private or special-purpose network targets. Public network targets are checked after DNS resolution. |
 | `CORTEX_ALLOW_INSECURE_REMOTE_HTTP` | No | `false` | Set to `true` only to accept sending API keys and data unencrypted to a remote HTTP API. Emits a warning on stderr. |
 | `CORTEX_VERIFY_SSL` | No | `true` | Accepts `true` or `false` (case-insensitive). Set to `false` to skip SSL verification. Applied via a scoped HTTP dispatcher for Cortex requests only; it does **not** disable TLS verification process-wide. |
-| `CORTEX_TIMEOUT` | No | `30` | Request timeout as a positive integer from 1 to 300 seconds. Wait-report calls (`cortex_wait_and_get_report`, and `cortex_analyze_observable` while it waits for reports) instead allow their requested `timeout` plus 10 seconds, if that is longer. |
+| `CORTEX_TIMEOUT` | No | `30` | Per-request timeout in seconds (1–300), subject to the MCP tool deadline. Wait-report requests can use their requested wait plus 10 seconds if longer, subject to the same deadline on the default MCP path. |
+| `CORTEX_MCP_TRANSPORT` | No | `stdio` | Use `http` to start the loopback Streamable HTTP listener. |
+| `CORTEX_MCP_HTTP_TOKEN` | HTTP only | - | Bearer token of at least 32 characters, distinct from the Cortex API keys. |
+| `CORTEX_MCP_HTTP_PORT` | No | `3000` | Loopback HTTP listener port. |
+| `CORTEX_MCP_STDIO_LONG_WAITS` | No | `false` | Set to `true` to allow the wait tools to use longer requested waits on stdio. |
 | `CORTEX_FILE_BASE_DIR` | No | - | Absolute base directory that `cortex_run_analyzer_file` may read files from. `filePath` is confined to this directory (realpath checked to defeat symlink/`..` escapes); paths outside it are refused. When unset, reading files by path is **disabled** and you must submit file content via `fileBase64`. |
 | `CORTEX_ALLOW_DESTRUCTIVE` | No | `0` | Set to `1` (or `true`) to permit responder execution and deletion of jobs, analyzers or responders. Requires write mode. |
 | `CORTEX_MAX_FANOUT` | No | `10` | Positive safe integer from 1 to 9,007,199,254,740,991. Maximum number of analyzers `cortex_analyze_observable` will submit to in a single call when fanning out. Invalid values fail at startup. |
@@ -443,7 +473,7 @@ publish a release or configure the npm account.
 - It is **not** a Cortex replacement or a reimplementation of analyzers. It calls a Cortex instance you already run; Cortex still does the analysis.
 - It is **not** a SIEM, a case manager, or a TheHive client. Case and alert workflows belong to TheHive (see thehive-mcp).
 - It is **not** an autonomous responder. Destructive actions (responders, job deletion, file reads by path) are off or confirmation-gated by default and never fire silently.
-- It is **not** a hosted service. It runs locally as a stdio MCP server next to your client; nothing is sent anywhere except the Cortex instance you configure.
+- It is **not** a hosted service. It runs locally over stdio or loopback HTTP; nothing is sent anywhere except the Cortex instance you configure.
 
 ## Testing
 
