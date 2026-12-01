@@ -121,7 +121,7 @@ export function registerUserTools(
       confirm: z.boolean().default(false).describe("Explicit confirmation required to create a user with roles"),
       password: z.string().max(65_536).optional().describe("Optional initial password"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     async ({ login, name, organization, roles, password, confirm }) => {
       try {
         if (!client.superadminAvailable) {
