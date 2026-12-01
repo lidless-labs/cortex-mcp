@@ -115,7 +115,7 @@ export function registerOrganizationTools(
         .describe("Organization name (used as ID, no spaces recommended)"),
       description: z.string().max(65_536).describe("Organization description"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     async ({ name, description }) => {
       try {
         if (!client.superadminAvailable) {

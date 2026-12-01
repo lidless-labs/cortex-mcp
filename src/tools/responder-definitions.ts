@@ -126,7 +126,7 @@ export function registerResponderDefinitionTools(
         .default("Day")
         .describe("Rate limit unit (default: Day)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     async ({ definitionId, configuration, rate, rateUnit }) => {
       try {
         const responder = await client.enableResponder({
