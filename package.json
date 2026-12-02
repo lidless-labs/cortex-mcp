@@ -1,11 +1,12 @@
 {
   "name": "thehive-cortex-mcp",
-  "version": "1.3.4",
+  "version": "2.0.0",
   "description": "Cortex observable-analysis control CLI with an MCP adapter",
   "type": "module",
   "main": "dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
-    "cortex-mcp": "dist/index.js",
+    "cortex-mcp": "dist/mcp-bin.js",
     "cortexctrl": "dist/cli.js",
     "cortexctl": "dist/cli.js"
   },
