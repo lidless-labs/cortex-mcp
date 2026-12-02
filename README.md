@@ -38,6 +38,8 @@ export CORTEX_API_KEY='replace-with-api-key'
 | `CORTEX_ALLOW_DESTRUCTIVE` | Off | Set to `1` to allow responder execution and deletions in write mode. The MCP call also requires confirmation. |
 | `CORTEX_FILE_BASE_DIR` | Unset | Base directory for local files submitted through `filePath`. |
 | `CORTEX_MAX_FANOUT` | `10` | Maximum analyzer submissions per bulk call. Accepts a positive safe integer. |
+| `CORTEX_ALLOW_PRIVATE_TARGETS` | `false` | Set to `true` to permit private, unresolved, or special-purpose observable targets. |
+| `CORTEX_ALLOW_INSECURE_REMOTE_HTTP` | `false` | Set to `true` to allow a remote Cortex URL over HTTP. HTTPS is required otherwise; literal loopback HTTP is allowed. |
 
 ## Tools
 
