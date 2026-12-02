@@ -1,5 +1,6 @@
-import { formatCortexData } from "../safety.js";
+import { formatCortexData, tryFormatCortexResult } from "../safety.js";
 import { z } from "zod";
+import { toolWorkSignal, waitForToolReport } from "../tool-budget.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CortexClient } from "../client.js";
 
@@ -82,12 +83,25 @@ export function registerJobTools(
         .min(1)
         .max(3600)
         .default(300)
-        .describe("Timeout in seconds (default: 300, max: 3600)"),
+        .describe("Requested wait in seconds (default: 300, max: 3600). The server may return a job ID sooner for polling."),
     },
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ jobId, timeout }) => {
       try {
-        const report = await client.waitAndGetReport(jobId, timeout);
+        const report = await waitForToolReport(client, jobId, timeout);
+        if (!report || report.status === "Waiting" || report.status === "InProgress") {
+          return {
+            content: [{
+              type: "text" as const,
+              text: formatCortexData({
+                jobId,
+                status: report?.status ?? "InProgress",
+                state: "running",
+                message: "Job is still running. Use cortex_get_job to check its status.",
+              }),
+            }],
+          };
+        }
 
         const taxonomies = report.report?.summary?.taxonomies ?? [];
         const taxonomySummary = taxonomies.map(
@@ -392,6 +406,7 @@ export function registerJobTools(
         // Actually delete
         const results: PromiseSettledResult<void>[] = [];
         for (let start = 0; start < matchingJobs.length; start += 5) {
+          if (toolWorkSignal()?.aborted) break;
           results.push(...await Promise.allSettled(
             matchingJobs.slice(start, start + 5).map((j) => client.deleteJob(j.id)),
           ));
@@ -400,24 +415,19 @@ export function registerJobTools(
         const deleted = results.filter((r) => r.status === "fulfilled").length;
         const failed = results.filter((r) => r.status === "rejected").length;
 
-        return {
-          isError: deleted === 0 && failed > 0,
-          content: [
-            {
-              type: "text" as const,
-              text: formatCortexData(
-                {
-                  dryRun: false,
-                  deleted,
-                  failed,
-                  failures: results.flatMap((result, index) => result.status === "rejected"
-                    ? [{ jobId: matchingJobs[index].id, error: "Deletion failed" }] : []).slice(0, 5),
-                  total: matchingJobs.length,
-                  message: `Deleted ${deleted}/${matchingJobs.length} jobs.${failed > 0 ? ` ${failed} deletions failed.` : ""}`,
-                },
-              ),
-            },
-          ],
+        const notAttempted = matchingJobs.length - results.length;
+        const isError = deleted === 0 && (failed > 0 || notAttempted > 0);
+        const message = [
+          `Deleted ${deleted}/${matchingJobs.length} jobs.`,
+          failed > 0 ? `${failed} deletions failed.` : "",
+          notAttempted > 0 ? `${notAttempted} deletions were not attempted before the tool deadline.` : "",
+        ].filter(Boolean).join(" ");
+        const summary = { dryRun: false, deleted, failed, notAttempted, total: matchingJobs.length, message };
+        const failures = results.flatMap((result, index) => result.status === "rejected"
+          ? [{ jobId: matchingJobs[index].id, error: "Deletion failed" }] : []).slice(0, 5);
+        return tryFormatCortexResult({ ...summary, failures }, isError) ?? {
+          isError,
+          content: [{ type: "text" as const, text: formatCortexData({ ...summary, failureDetailsOmitted: true }) }],
         };
       } catch (error) {
         return {
