@@ -9,6 +9,7 @@ const readOnlyTools = [
   "cortex_get_job_artifacts",
   "cortex_get_job_report",
   "cortex_get_organization",
+  "cortex_get_pending_jobs",
   "cortex_get_status",
   "cortex_get_user",
   "cortex_list_analyzer_definitions",
@@ -76,7 +77,7 @@ it("publishes explicit approval annotations for every Cortex tool in tools/list"
       { names: idempotentApprovalRequiredTools, readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     ];
     const expectedAnnotations = Object.fromEntries(expectedGroups.flatMap(({ names, ...hints }) =>
-      names.map(name => [name, { ...hints, openWorldHint: true }]),
+      names.map(name => [name, { ...hints, openWorldHint: name !== "cortex_get_pending_jobs" }]),
     ));
     expect(Object.fromEntries(tools.map(({ name, annotations }) => [name, annotations])))
       .toEqual(expectedAnnotations);

@@ -91,7 +91,12 @@ function buildServer(deps: CortexServerDeps, allowLongStdioWaits: boolean): McpS
   registerAnalyzerTools(server, client);
   registerJobTools(server, client);
   registerResponderTools(server, client);
-  registerBulkTools(server, client);
+  const clearPendingJobs = registerBulkTools(server, client);
+  const onclose = server.server.onclose;
+  server.server.onclose = () => {
+    clearPendingJobs();
+    onclose?.();
+  };
 
   // Administration tools
   registerAnalyzerDefinitionTools(server, client);

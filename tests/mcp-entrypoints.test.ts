@@ -136,7 +136,7 @@ it.each([
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(31);
+      expect(tools).toHaveLength(32);
       expect(tools.every(({ inputSchema }) => !("$schema" in inputSchema))).toBe(true);
       const result = await client.callTool({
         name: "cortex_wait_and_get_report", arguments: { jobId: "job-example", timeout: 120 },

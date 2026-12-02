@@ -1,4 +1,4 @@
-import { formatCortexData } from "../safety.js";
+import { formatCortexData, tryFormatCortexResult } from "../safety.js";
 import { z } from "zod";
 import { toolWorkSignal, waitForToolReport } from "../tool-budget.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -416,24 +416,18 @@ export function registerJobTools(
         const failed = results.filter((r) => r.status === "rejected").length;
 
         const notAttempted = matchingJobs.length - results.length;
-        return {
-          isError: deleted === 0 && (failed > 0 || notAttempted > 0),
-          content: [
-            {
-              type: "text" as const,
-              text: formatCortexData(
-                {
-                  dryRun: false,
-                  deleted,
-                  failed,
-                  failures: results.flatMap((result, index) => result.status === "rejected"
-                    ? [{ jobId: matchingJobs[index].id, error: "Deletion failed" }] : []).slice(0, 5),
-                  total: matchingJobs.length,
-                  message: `Deleted ${deleted}/${matchingJobs.length} jobs.${failed > 0 ? ` ${failed} deletions failed.` : ""}`,
-                },
-              ),
-            },
-          ],
+        const isError = deleted === 0 && (failed > 0 || notAttempted > 0);
+        const message = [
+          `Deleted ${deleted}/${matchingJobs.length} jobs.`,
+          failed > 0 ? `${failed} deletions failed.` : "",
+          notAttempted > 0 ? `${notAttempted} deletions were not attempted before the tool deadline.` : "",
+        ].filter(Boolean).join(" ");
+        const summary = { dryRun: false, deleted, failed, notAttempted, total: matchingJobs.length, message };
+        const failures = results.flatMap((result, index) => result.status === "rejected"
+          ? [{ jobId: matchingJobs[index].id, error: "Deletion failed" }] : []).slice(0, 5);
+        return tryFormatCortexResult({ ...summary, failures }, isError) ?? {
+          isError,
+          content: [{ type: "text" as const, text: formatCortexData({ ...summary, failureDetailsOmitted: true }) }],
         };
       } catch (error) {
         return {

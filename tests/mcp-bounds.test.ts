@@ -9,15 +9,15 @@ vi.mock("undici", async (importOriginal) => ({
   fetch: vi.fn<typeof undiciFetch>(),
 }));
 
-async function withClient(run: (client: Client) => Promise<void>) {
+async function withClient(run: (client: Client) => Promise<void>, maxFanout = 10) {
   const server = createCortexMcpServer({ config: {
     url: "https://cortex.example.com",
     apiKey: "example-key",
     mode: "write",
     verifySsl: true,
     timeout: 120_000,
-    allowDestructive: false,
-    maxFanout: 10,
+    allowDestructive: true,
+    maxFanout,
   } });
   const client = new Client({ name: "bounds-test", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -44,6 +44,14 @@ function respondAfter<T>(ms: number, signal: AbortSignal, response: T): Promise<
     }, ms);
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function readBoundedPayload(result: unknown) {
+  expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(90_000);
+  const { content } = result as { content: [{ text: string }] };
+  const text = content[0].text;
+  expect(text).toMatch(/<\/untrusted_cortex_data>$/);
+  return JSON.parse(text.split("<untrusted_cortex_data>\n")[1].slice(0, -"\n</untrusted_cortex_data>".length));
 }
 
 afterEach(() => {
@@ -140,6 +148,99 @@ describe("Cortex MCP bounds", () => {
         content: [expect.objectContaining({ text: expect.stringMatching(/job-example.*still running/i) })],
       }));
       expect((await result).isError).toBe(false);
+      expect(readBoundedPayload(await result)).toMatchObject({
+        pendingJobIds: ["job-example"],
+        observable: { data: "example-observable", dataType: "other", autoDetected: false },
+        results: [{ analyzer: "Example", jobId: "job-example", status: "InProgress", state: "running" }],
+      });
+    });
+  });
+
+  it("recovers exact pending records across pages in their originating connection", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const analyzers = Array.from({ length: 7000 }, (_, index) => ({
+      id: String(index), name: `Fixture ${index}`, dataTypeList: ["other"],
+    }));
+    const unusualId = '<&>"\\😀'.repeat(9_000);
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(analyzers);
+      const id = new URL(url).pathname.split("/").at(-2)!;
+      return Response.json({ id: JSON.parse(init.body as string).data[0] + (id === "0" ? unusualId : id) });
+    });
+    vi.mocked(undiciFetch).mockImplementation(async () => UndiciResponse.json({ status: "Waiting" }));
+
+    await withClient(async (client) => {
+      const analyze = async (prefix: string) => readBoundedPayload(await client.callTool({
+        name: "cortex_analyze_observable",
+        arguments: { data: prefix + "😀".repeat(32_767), dataType: "other", fanOut: true },
+      }));
+      const first = await analyze("a");
+      const second = await analyze("b");
+      expect(first).toMatchObject({ state: "running", pendingJobs: 7000, analyzersRun: 7000 });
+      expect(first.message).toContain("cortex_get_job");
+      expect(typeof first.pendingCursor).toBe("string");
+      expect(first.pendingCursor).not.toEqual(second.pendingCursor);
+
+      const page = (owner: Client, cursor: string) => owner.callTool({
+        name: "cortex_get_pending_jobs", arguments: { cursor },
+      });
+      await withClient(async (other) => {
+        expect((await page(other, first.pendingCursor)).isError).toBe(true);
+      });
+
+      for (const [initial, prefix] of [[first, "a"], [second, "b"]] as const) {
+        let cursor: string | null = initial.pendingCursor;
+        const chunks = [];
+        while (cursor) {
+          const result = readBoundedPayload(await page(client, cursor));
+          chunks.push(result.chunk);
+          cursor = result.nextCursor;
+          expect(chunks.length).toBeLessThan(250);
+        }
+        expect(chunks.length).toBeGreaterThan(1);
+        const jobs = chunks.join("").trimEnd().split("\n").map((line) => JSON.parse(line));
+        expect(jobs).toHaveLength(7000);
+        expect(jobs.every((job, index) => {
+          const { id, name } = analyzers[index];
+          return job.analyzer === name && job.jobId === prefix + (id === "0" ? unusualId : id)
+            && job.status === "Waiting" && job.state === "running";
+        })).toBe(true);
+      }
+
+      expect(vi.getTimerCount()).toBe(2);
+      vi.spyOn(performance, "now").mockReturnValue(300_000);
+      expect((await page(client, first.pendingCursor)).isError).toBe(true);
+      expect(vi.getTimerCount()).toBe(1);
+    }, Number.MAX_SAFE_INTEGER);
+    expect(vi.getTimerCount()).toBe(0);
+  }, 15_000);
+
+  it("reports deadline-skipped deletions after a completed batch", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const deletions = vi.fn();
+    vi.stubGlobal("fetch", (url: string, { method, signal }: RequestInit) => {
+      if (method === "DELETE") {
+        deletions(url);
+        // Resolve after work is stopped, but before the send deadline.
+        return Promise.resolve().then(() => {
+          vi.spyOn(performance, "now").mockReturnValue(53_500);
+          return new Response(null, { status: 204 });
+        });
+      }
+      return respondAfter(1, signal!, Response.json(
+        Array.from({ length: 7 }, (_, index) => ({ id: `fixture-${index}` })),
+      ));
+    });
+    await withClient(async (client) => {
+      const result = client.callTool({
+        name: "cortex_cleanup_jobs",
+        arguments: { status: "Failure", dryRun: false, confirm: true },
+      });
+      await vi.advanceTimersByTimeAsync(1);
+      const output = readBoundedPayload(await result);
+      expect(deletions).toHaveBeenCalledTimes(5);
+      expect(output).toMatchObject({ deleted: 5, failed: 0, notAttempted: 2, total: 7 });
+      expect(output.message).toMatch(/2.*not attempted.*deadline/i);
     });
   });
 

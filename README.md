@@ -22,7 +22,7 @@
   <img src="https://shieldcn.dev/badge/license-MIT-green.svg" alt="MIT License">
 </p>
 
-cortex-mcp is a Model Context Protocol (MCP) server for [Cortex](https://docs.strangebee.com/cortex/), the observable analysis and active-response engine from StrangeBee/TheHive Project. It exists because analysts already drive Cortex by hand through its web UI or raw REST API, and an AI client can do that work faster: detonate an indicator across every applicable analyzer, aggregate the taxonomy verdicts, and pull artifacts without anyone clicking through a dozen jobs. It differs from a generic HTTP bridge by exposing Cortex's real domain model as 31 typed MCP tools, auto-detecting observable data types, fanning out analysis with a cap, and gating every destructive action (responders, deletes, file reads) behind explicit confirmation.
+cortex-mcp is a Model Context Protocol (MCP) server for [Cortex](https://docs.strangebee.com/cortex/), the observable analysis and active-response engine from StrangeBee/TheHive Project. It exists because analysts already drive Cortex by hand through its web UI or raw REST API, and an AI client can do that work faster: detonate an indicator across every applicable analyzer, aggregate the taxonomy verdicts, and pull artifacts without anyone clicking through a dozen jobs. It differs from a generic HTTP bridge by exposing Cortex's real domain model as 32 typed MCP tools, auto-detecting observable data types, fanning out analysis with a cap, and gating every destructive action (responders, deletes, file reads) behind explicit confirmation.
 
 ## What it does
 
@@ -193,7 +193,7 @@ indicates when to narrow the request. Stdio operators can set
 `CORTEX_MCP_STDIO_LONG_WAITS=true` to use the longer requested waits on the
 two wait tools.
 
-## MCP Tools (31)
+## MCP Tools (32)
 
 ### Status
 
@@ -252,6 +252,9 @@ two wait tools.
 | Tool | Description |
 |------|-------------|
 | `cortex_analyze_observable` | Run analyzers against an observable (auto-detected data type) and aggregate taxonomy results or return pending job IDs. Pass an `analyzers` allowlist, or `fanOut=true` to run all applicable analyzers (capped by `CORTEX_MAX_FANOUT`) |
+| `cortex_get_pending_jobs` | Read the next page of pending jobs from an oversized bulk analysis response on the same MCP connection |
+
+Bulk responses that fit include pending job IDs inline. An oversized response with pending jobs includes `pendingJobs`, accounting, and a `pendingCursor`. Pass the cursor to `cortex_get_pending_jobs` and follow each `nextCursor` until it is null. Concatenate the decoded `chunk` strings in order, then parse each line as JSON to recover the original job ID, analyzer name, and status for each pending job. A record can span pages. Use `cortex_get_job` for current status. Cursors can be retried on the same MCP connection for five minutes after the bulk response. Closing the connection clears its snapshots.
 
 ### Organization Management (superadmin)
 
@@ -464,7 +467,7 @@ publish a release or configure the npm account.
 ## Why not something else?
 
 - **The Cortex web UI** is built for one analyst clicking through jobs by hand. cortex-mcp puts the same engine behind an AI client, so analysis, taxonomy aggregation, and artifact extraction happen conversationally instead of through a dozen page loads.
-- **A raw REST wrapper or generic HTTP MCP bridge** gives a model an untyped endpoint and no domain knowledge. cortex-mcp models analyzers, responders, jobs, definitions, organizations, and users as 31 typed tools with auto data-type detection, capped fan-out, and built-in safety gates, so the agent works in Cortex's vocabulary rather than reconstructing the API from scratch.
+- **A raw REST wrapper or generic HTTP MCP bridge** gives a model an untyped endpoint and no domain knowledge. cortex-mcp models analyzers, responders, jobs, definitions, organizations, and users as 32 typed tools with auto data-type detection, capped fan-out, and built-in safety gates, so the agent works in Cortex's vocabulary rather than reconstructing the API from scratch.
 - **Wiring Cortex into a SOAR runbook or n8n flow** is great for fixed, pre-authored pipelines. This server is for the open-ended path: ad hoc enrichment, investigation, and triage where the analyst (or the agent) decides the next step as results come in.
 - **thehive-mcp** (the companion server) drives case and alert management in TheHive. cortex-mcp is the analysis-and-response layer; the two are complementary, not substitutes.
 
