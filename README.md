@@ -85,6 +85,37 @@ Use `cortex_get_job` to check status or `cortex_wait_and_get_report` to let Cort
 
 [API gates](src/client.ts) · [Tool handlers](src/tools/) · [Result formatting and limits](src/safety.ts) · [Stdio limits](src/transport.ts)
 
+## Why not cortex4py or clicking analyzers in the Cortex UI?
+
+| Approach | Multi-analyzer enrichment | Responder safety | Local CLI included |
+| --- | --- | --- | --- |
+| **cortex-mcp** | Submits an observable across matching analyzers and aggregates one verdict | Responders confirm-gated by default | Yes (`cortexctrl`) |
+| `cortex4py` | Python SDK requiring custom polling loops | Caller implements safety checks | No |
+| Cortex Web UI | Click each analyzer job manually | Manual review per click | No |
+
+Use `cortex4py` inside custom Python automation pipelines. Use `cortex-mcp` when you want an AI client or terminal operator (`cortexctrl`) to detonate an IP, domain, URL, or hash across your configured Cortex analyzers and return one structured verdict while keeping responders gated.
+
+## FAQ
+
+**Can an AI agent trigger active Cortex responders automatically?**
+No. Responder execution is gated behind explicit opt-in and confirmation controls so read-only enrichment stays safe.
+
+**Does `cortex-mcp` require TheHive to run?**
+No. It talks directly to your Cortex API (`CORTEX_URL` and `CORTEX_API_KEY`) and also pairs cleanly with `thehive-mcp`.
+
+**Does `cortex-mcp` work with Claude Code, Claude Desktop, Cursor, and Codex?**
+Yes. Configure `npx -y thehive-cortex-mcp` over stdio.
+
+## Part of Lidless Labs
+
+`cortex-mcp` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs)). Related SOC and IR tools:
+
+- [thehive-mcp](https://github.com/lidless-labs/thehive-mcp) - TheHive 5 case management, alerts, and observables over MCP
+- [misp-mcp](https://github.com/lidless-labs/misp-mcp) - MISP threat intelligence events and IOC correlation over MCP
+- [wazuh-mcp](https://github.com/lidless-labs/wazuh-mcp) - read-only Wazuh SIEM/XDR alerts, agents, and CVE queries over MCP
+- [soc-stack](https://github.com/lidless-labs/soc-stack) - one-command Proxmox SOC lab with Wazuh, TheHive, Cortex, MISP, Zeek, and Suricata
+- [mitre-mcp](https://github.com/lidless-labs/mitre-mcp) - local MITRE ATT&CK mapping and detection-gap analysis
+
 ## Development
 
 Run these commands from a source checkout. The verifier runs type checking, offline tests, and the build. [Verification script](scripts/verify)
