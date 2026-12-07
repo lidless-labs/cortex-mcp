@@ -27,7 +27,10 @@ function publicAddress(address: string): boolean {
 }
 
 /** Submission-time validation supplements the operator's worker egress policy. */
-export async function validateObservableTarget(type: string, data: string, allowPrivate: boolean): Promise<void> {
+export async function validateObservableTarget(
+  type: string, data: string, allowPrivate: boolean, signal?: AbortSignal,
+): Promise<void> {
+  signal?.throwIfAborted();
   const dataType = type.trim().toLowerCase();
   if (!["url", "ip", "domain", "fqdn"].includes(dataType)) return;
   let hostname = data;
@@ -59,9 +62,12 @@ export async function validateObservableTarget(type: string, data: string, allow
     throw new Error("Invalid observable network target");
   }
   const resolver = new Resolver({ timeout: 2000, tries: 1 });
-  const timer = setTimeout(() => resolver.cancel(), 5000);
+  const cancel = () => resolver.cancel();
+  const timer = setTimeout(cancel, 5000);
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
     const results = await Promise.allSettled([resolver.resolve4(hostname), resolver.resolve6(hostname)]);
+    signal?.throwIfAborted();
     const addresses: string[] = [];
     for (const result of results) {
       if (result.status === "fulfilled") addresses.push(...result.value);
@@ -70,5 +76,8 @@ export async function validateObservableTarget(type: string, data: string, allow
     if (!addresses.length || addresses.some(address => !publicAddress(address))) {
       throw new Error("Private, unresolved or special-purpose targets require CORTEX_ALLOW_PRIVATE_TARGETS=true");
     }
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }

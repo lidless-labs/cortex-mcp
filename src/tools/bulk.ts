@@ -1,8 +1,88 @@
-import { formatCortexData } from "../safety.js";
+import { annotate, READ_ONLY } from "@lidless-labs/effect-operator-kit";
+import { randomUUID } from "node:crypto";
+import { encodeCortexData, formatCortexData, tryFormatCortexResult } from "../safety.js";
 import { z } from "zod";
+import { waitForToolReport } from "../tool-budget.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CortexClient } from "../client.js";
 import type { JobReport, Taxonomy } from "../types.js";
+
+const PENDING_TTL_MS = 5 * 60_000;
+// In the wrapped JSON and its serialized MCP envelope, each UTF-16 unit of a
+// chunk occupies at most seven bytes. This leaves room for metadata and delimiters.
+const PAGE_CHARS = 8192;
+const PENDING_TOOL = "cortex_get_pending_jobs";
+const CURSOR = /^([0-9a-f-]{36}):([0-9]{1,16}):([0-9]{1,16})$/;
+
+interface PendingSnapshot {
+  lines: string[];
+  expiresAt: number;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+function textResult(text: string, isError: boolean) {
+  return { isError, content: [{ type: "text" as const, text }] };
+}
+
+function registerPendingRecovery(server: McpServer) {
+  // Each HTTP session and stdio connection has its own server instance.
+  const snapshots = new Map<string, PendingSnapshot>();
+  const remove = (id: string) => {
+    clearTimeout(snapshots.get(id)?.timer);
+    snapshots.delete(id);
+  };
+  const clear = () => {
+    for (const id of snapshots.keys()) remove(id);
+  };
+
+  server.tool(
+    PENDING_TOOL,
+    "Read the next page of the original pending jobs from this connection's bulk analysis. Does not contact Cortex.",
+    { cursor: z.string().max(70).describe("The pendingCursor or nextCursor returned on this connection.") },
+    READ_ONLY,
+    async ({ cursor }) => {
+      const match = CURSOR.exec(cursor);
+      const id = match?.[1] ?? "";
+      const snapshot = snapshots.get(id);
+      if (snapshot && performance.now() >= snapshot.expiresAt) remove(id);
+      let row = Number(match?.[2]);
+      let offset = Number(match?.[3]);
+      if (!snapshot || !snapshots.has(id) || !Number.isSafeInteger(row) || !Number.isSafeInteger(offset)
+        || row >= snapshot.lines.length || offset >= snapshot.lines[row].length) {
+        return textResult("Invalid, expired, or foreign pending-jobs cursor. Use a current cursor from this connection.", true);
+      }
+
+      let chunk = "";
+      while (row < snapshot.lines.length && chunk.length < PAGE_CHARS) {
+        const line = snapshot.lines[row];
+        const part = line.slice(offset, offset + PAGE_CHARS - chunk.length);
+        chunk += part;
+        offset += part.length;
+        if (offset < line.length) break;
+        row++;
+        offset = 0;
+      }
+
+      return textResult(formatCortexData({
+        chunk,
+        nextCursor: row < snapshot.lines.length ? `${id}:${row}:${offset}` : null,
+      }), false);
+    },
+  );
+
+  const save = (jobs: ReadonlyArray<{ analyzer: string; jobId: string; status: string }>) => {
+    const lines = jobs.map(({ analyzer, jobId, status }) =>
+      encodeCortexData({ analyzer, jobId, status, state: "running" }) + "\n");
+    const id = randomUUID();
+    const expiresAt = performance.now() + PENDING_TTL_MS;
+    const timer = setTimeout(() => remove(id), PENDING_TTL_MS);
+    timer.unref();
+    snapshots.set(id, { lines, expiresAt, timer });
+    return `${id}:0:0`;
+  };
+
+  return { save, clear };
+}
 
 /**
  * Auto-detect the data type of an observable value.
@@ -48,7 +128,8 @@ function detectDataType(value: string): string | null {
 export function registerBulkTools(
   server: McpServer,
   client: CortexClient,
-): void {
+): () => void {
+  const pendingRecovery = registerPendingRecovery(server);
   server.tool(
     "cortex_analyze_observable",
     "Run applicable analyzers against an observable and collect aggregated results with taxonomy summary. Can auto-detect data type. By default only an explicit allowlist of analyzers runs; set fanOut=true to submit to every applicable analyzer (capped by CORTEX_MAX_FANOUT). Fanning out submits the observable to multiple third-party services, so it is opt-in.",
@@ -98,10 +179,10 @@ export function registerBulkTools(
         .min(1)
         .max(3600)
         .default(300)
-        .describe("Timeout in seconds per analyzer (default: 300)"),
+        .describe("Requested report wait in seconds per analyzer (default: 300). The server may return job IDs sooner for polling."),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    async ({ data, dataType: explicitType, analyzers: analyzerAllowlist, fanOut, maxAnalyzers, tlp, pap, timeout }) => {
+    annotate({ destructive: false, openWorld: true }),
+    async ({ data, dataType: explicitType, analyzers: analyzerAllowlist, fanOut, maxAnalyzers, tlp, pap, timeout }, extra) => {
       try {
         // Auto-detect data type if not provided
         let dataType = explicitType;
@@ -233,8 +314,8 @@ export function registerBulkTools(
         // (indexing into `submitted` by position is order-aligned and robust).
         const reports = await Promise.allSettled(
           submitted.map(async ({ analyzer, jobId }) => {
-            const report = await client.waitAndGetReport(jobId, timeout);
-            return { analyzer, report };
+            const report = await waitForToolReport(client, jobId, timeout);
+            return { analyzer, jobId, report };
           }),
         );
 
@@ -243,13 +324,24 @@ export function registerBulkTools(
         const allTaxonomies: Array<Taxonomy & { analyzer: string }> = [];
         const results: Array<{
           analyzer: string;
+          jobId: string;
           status: JobReport["status"] | "Error";
+          state?: "running";
+          message?: string;
           taxonomies: string[];
         }> = [];
 
         reports.forEach((result, i) => {
           if (result.status === "fulfilled") {
-            const { analyzer, report } = result.value;
+            const { analyzer, jobId, report } = result.value;
+            if (!report || report.status === "Waiting" || report.status === "InProgress") {
+              results.push({
+                jobId, analyzer, status: report?.status ?? "InProgress", state: "running",
+                message: "Job is still running. Use cortex_get_job to check its status.",
+                taxonomies: [],
+              });
+              return;
+            }
             if (report.status === "Failure" || report.status === "Deleted") {
               analyzersFailed++;
             }
@@ -259,6 +351,7 @@ export function registerBulkTools(
             );
             results.push({
               analyzer,
+              jobId,
               status: report.status,
               taxonomies: taxonomies.map(
                 (t) =>
@@ -268,7 +361,8 @@ export function registerBulkTools(
           } else {
             analyzersFailed++;
             results.push({
-              analyzer: submitted[i]?.analyzer ?? "unknown",
+              analyzer: submitted[i].analyzer,
+              jobId: submitted[i].jobId,
               status: "Error",
               taxonomies: [
                 `Error: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
@@ -285,28 +379,48 @@ export function registerBulkTools(
           safe: allTaxonomies.filter((t) => t.level === "safe").length,
         };
 
-        return {
-          isError: analyzersFailed === selected.length,
-          content: [
-            {
-              type: "text" as const,
-              text: formatCortexData(
-                {
-                  observable: { dataType, data, autoDetected },
-                  analyzersRun: submitted.length,
-                  analyzersFailed,
-                  analyzersSkippedByCap: capped
-                    ? applicable.length - selected.length
-                    : 0,
-                  cap,
-                  summary: levelCounts,
-                  results,
-                  submissionErrors: failed.length > 0 ? failed : undefined,
-                },
-              ),
-            },
-          ],
+        const pending = results.filter((result) => result.state === "running");
+        const accounting = {
+          analyzersRun: submitted.length,
+          analyzersFailed,
+          analyzersSkippedByCap: capped ? applicable.length - selected.length : 0,
+          cap,
+          summary: levelCounts,
         };
+        const payload = {
+          pendingJobIds: pending.map((result) => result.jobId),
+          observable: { dataType, data, autoDetected },
+          ...accounting,
+          results,
+          submissionErrors: failed.length > 0 ? failed : undefined,
+        };
+        const isError = analyzersFailed === selected.length;
+        if (pending.length === 0) return textResult(formatCortexData(payload), isError);
+
+        // The ordinary result repeats polling instructions per pending job.
+        // More than 500 such records already exceed the inner formatter's limit.
+        if (pending.length <= 500) {
+          const ordinary = tryFormatCortexResult(payload, isError);
+          if (ordinary) return ordinary;
+        }
+
+        // The work deadline may have expired while waiting for reports. Honor
+        // connection cancellation, while still returning recovery at that deadline.
+        extra.signal.throwIfAborted();
+        return textResult(formatCortexData({
+          truncated: true,
+          state: "running",
+          pendingJobs: pending.length,
+          pendingCursor: pendingRecovery.save(pending),
+          expiresInSeconds: PENDING_TTL_MS / 1000,
+          message: `Jobs are still running. Call ${PENDING_TOOL} with pendingCursor on this connection. Join chunk strings in order, then parse each line as JSON. Use cortex_get_job to poll the recovered job IDs.`,
+          observable: {
+            dataType: dataType.length <= 128 ? dataType : undefined,
+            dataBytes: Buffer.byteLength(data),
+            autoDetected,
+          },
+          ...accounting,
+        }), isError);
       } catch (error) {
         return {
           content: [
@@ -320,4 +434,5 @@ export function registerBulkTools(
       }
     },
   );
+  return pendingRecovery.clear;
 }

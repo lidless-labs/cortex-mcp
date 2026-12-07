@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -14,7 +15,7 @@ export function registerOrganizationTools(
       limit: z.number().int().min(1).max(500).optional().describe("Maximum results for this page (1-500)"),
       offset: z.number().int().min(0).optional().describe("Number of results to skip; increase by limit for the next page"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ limit, offset }) => {
       try {
         if (!client.superadminAvailable) {
@@ -68,7 +69,7 @@ export function registerOrganizationTools(
     {
       orgId: z.string().max(65_536).describe("The organization ID or name"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ orgId }) => {
       try {
         if (!client.superadminAvailable) {
@@ -115,7 +116,7 @@ export function registerOrganizationTools(
         .describe("Organization name (used as ID, no spaces recommended)"),
       description: z.string().max(65_536).describe("Organization description"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotate({ openWorld: true }),
     async ({ name, description }) => {
       try {
         if (!client.superadminAvailable) {
@@ -176,7 +177,7 @@ export function registerOrganizationTools(
         .optional()
         .describe('New status: "Active" or "Locked"'),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotate({ idempotent: true, openWorld: true }),
     async ({ orgId, description, status, confirm }) => {
       try {
         if (!client.superadminAvailable) {

@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData, boundedJsonValue } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -16,7 +17,7 @@ export function registerResponderTools(
         .optional()
         .describe("Filter by supported data type"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ dataType }) => {
       try {
         let responders = await client.listResponders();
@@ -80,7 +81,7 @@ export function registerResponderTools(
           "Must be set to true to actually run the responder. Defaults to false as a safety guard against accidental side effects.",
         ),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotate({ openWorld: true }),
     async ({ responderId, objectType, objectId, parameters, confirm }) => {
       try {
         if (!client.settings.allowDestructive) {

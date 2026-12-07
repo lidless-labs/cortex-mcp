@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData, boundedJsonValue } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -44,7 +45,7 @@ export function registerAnalyzerDefinitionTools(
         .default(50)
         .describe("Maximum results to return (default: 50)"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ dataType, freeOnly, search, limit }) => {
       try {
         let defs = await client.listAnalyzerDefinitions();
@@ -145,7 +146,7 @@ export function registerAnalyzerDefinitionTools(
         .default(10)
         .describe("Cache duration in minutes for identical jobs (default: 10)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotate({ destructive: false, openWorld: true }),
     async ({ definitionId, configuration, rate, rateUnit, jobCache }) => {
       try {
         const analyzer = await client.enableAnalyzer({
@@ -203,7 +204,7 @@ export function registerAnalyzerDefinitionTools(
       rateUnit: z.enum(RATE_UNITS).optional().describe("Rate limit unit"),
       jobCache: z.number().int().min(0).nullable().optional().describe("Cache duration in minutes, or null to disable caching"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotate({ destructive: false, openWorld: true }),
     async ({ analyzerId, name, configuration, rate, rateUnit, jobCache }) => {
       const hasConfiguration = configuration !== undefined && Object.keys(configuration).length > 0;
       const update = { name, configuration: hasConfiguration ? configuration : undefined, rate, rateUnit, jobCache };
@@ -264,7 +265,7 @@ export function registerAnalyzerDefinitionTools(
           "Must be set to true to actually disable/remove the analyzer. Defaults to false as a safety guard.",
         ),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotate({ idempotent: true, openWorld: true }),
     async ({ analyzerId, confirm }) => {
       try {
         if (!confirm) {

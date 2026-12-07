@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData, boundedJsonValue } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -31,7 +32,7 @@ export function registerResponderDefinitionTools(
         .default(50)
         .describe("Maximum results to return (default: 50)"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ dataType, freeOnly, search, limit }) => {
       try {
         let defs = await client.listResponderDefinitions();
@@ -126,7 +127,7 @@ export function registerResponderDefinitionTools(
         .default("Day")
         .describe("Rate limit unit (default: Day)"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotate({ openWorld: true }),
     async ({ definitionId, configuration, rate, rateUnit }) => {
       try {
         const responder = await client.enableResponder({
@@ -175,7 +176,7 @@ export function registerResponderDefinitionTools(
         .string().max(65_536)
         .describe("The enabled responder's ID (the internal ID from cortex_list_responders, not the definition ID)"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotate({ idempotent: true, openWorld: true }),
     async ({ responderId, confirm }) => {
       try {
         if (!confirm) throw new Error("Responder removal requires confirm=true");

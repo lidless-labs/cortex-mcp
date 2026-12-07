@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { MAX_REQUEST_BYTES, MAX_FILE_BYTES, readResponse, parseResponse, httpError } from "./safety.js";
+import { toolWorkSignal } from "./tool-budget.js";
 import { validateObservableTarget } from "./targets.js";
 import { Agent, fetch as undiciFetch, FormData as UndiciFormData, type Response as UndiciResponse } from "undici";
 import { validateCortexUrl, type CortexConfig } from "./config.js";
@@ -136,6 +137,11 @@ export class CortexClient {
     return this.waitReportAgent;
   }
 
+  /** Release any connection pools owned by this client. */
+  async close(): Promise<void> {
+    await Promise.all([this.dispatcher?.destroy(), this.waitReportAgent?.destroy()]);
+  }
+
   /** Read-only view of safety-relevant configuration for tool gating. */
   get settings(): {
     fileBaseDir?: string;
@@ -172,6 +178,9 @@ export class CortexClient {
     const url = `${this.baseUrl}${path}`;
     const timeoutMs = overrides.timeoutMs ?? this.timeout;
     const controller = new AbortController();
+    const scopeSignal = toolWorkSignal();
+    scopeSignal?.throwIfAborted();
+    const signal = scopeSignal ? AbortSignal.any([controller.signal, scopeSignal]) : controller.signal;
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     const authKey = useSuperadmin
       ? (this.config.superadminKey ?? this.config.apiKey)
@@ -190,7 +199,7 @@ export class CortexClient {
       const response = await this.fetchRequest(url, {
         ...options,
         headers: { ...headers, ...options.headers },
-        signal: controller.signal,
+        signal,
       }, overrides.dispatcher);
 
       if (!response.ok) {
@@ -203,7 +212,8 @@ export class CortexClient {
       if (!text) return undefined as T;
       return parseResponse<T>(text);
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
+      scopeSignal?.throwIfAborted();
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         throw new Error(`Cortex API timeout after ${timeoutMs}ms`);
       }
       throw error;
@@ -221,6 +231,9 @@ export class CortexClient {
     this.assertRequestAllowed(options.method ?? "GET", path);
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
+    const scopeSignal = toolWorkSignal();
+    scopeSignal?.throwIfAborted();
+    const signal = scopeSignal ? AbortSignal.any([controller.signal, scopeSignal]) : controller.signal;
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
     const authKey = useSuperadmin
       ? (this.config.superadminKey ?? this.config.apiKey)
@@ -237,7 +250,7 @@ export class CortexClient {
       const response = await this.fetchRequest(url, {
         ...options,
         headers: { ...headers, ...options.headers },
-        signal: controller.signal,
+        signal,
       });
 
       if (!response.ok) {
@@ -247,7 +260,8 @@ export class CortexClient {
 
       return await readFetchResponse(response);
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
+      scopeSignal?.throwIfAborted();
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         throw new Error(`Cortex API timeout after ${this.timeout}ms`);
       }
       throw error;
@@ -295,7 +309,7 @@ export class CortexClient {
     data: RunAnalyzerRequest,
   ): Promise<Job> {
     this.assertRequestAllowed("POST", "/analyzer/run");
-    await validateObservableTarget(data.dataType, data.data, this.config.allowPrivateTargets ?? false);
+    await validateObservableTarget(data.dataType, data.data, this.config.allowPrivateTargets ?? false, toolWorkSignal());
     return this.request<Job>(
       `/analyzer/${encodeURIComponent(analyzerId)}/run`,
       {
@@ -322,6 +336,9 @@ export class CortexClient {
     if (file.content.byteLength > MAX_FILE_BYTES) throw new Error("Analysis file exceeds byte limit");
     const url = `${this.baseUrl}/analyzer/${encodeURIComponent(analyzerId)}/run`;
     const controller = new AbortController();
+    const scopeSignal = toolWorkSignal();
+    scopeSignal?.throwIfAborted();
+    const signal = scopeSignal ? AbortSignal.any([controller.signal, scopeSignal]) : controller.signal;
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
     try {
@@ -346,7 +363,7 @@ export class CortexClient {
         headers: {
           Authorization: `Bearer ${this.config.apiKey}`,
         },
-        signal: controller.signal,
+        signal,
       };
       const response = this.dispatcher
         ? await undiciFetch(url, {
@@ -363,7 +380,8 @@ export class CortexClient {
 
       return parseResponse<Job>(await readFetchResponse(response));
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
+      scopeSignal?.throwIfAborted();
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         throw new Error(`Cortex API timeout after ${this.timeout}ms`);
       }
       throw error;
