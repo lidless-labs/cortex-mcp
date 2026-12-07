@@ -1,3 +1,4 @@
+import { annotate, READ_ONLY } from "@lidless-labs/effect-operator-kit";
 import { randomUUID } from "node:crypto";
 import { encodeCortexData, formatCortexData, tryFormatCortexResult } from "../safety.js";
 import { z } from "zod";
@@ -38,7 +39,7 @@ function registerPendingRecovery(server: McpServer) {
     PENDING_TOOL,
     "Read the next page of the original pending jobs from this connection's bulk analysis. Does not contact Cortex.",
     { cursor: z.string().max(70).describe("The pendingCursor or nextCursor returned on this connection.") },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    READ_ONLY,
     async ({ cursor }) => {
       const match = CURSOR.exec(cursor);
       const id = match?.[1] ?? "";
@@ -180,7 +181,7 @@ export function registerBulkTools(
         .default(300)
         .describe("Requested report wait in seconds per analyzer (default: 300). The server may return job IDs sooner for polling."),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotate({ destructive: false, openWorld: true }),
     async ({ data, dataType: explicitType, analyzers: analyzerAllowlist, fanOut, maxAnalyzers, tlp, pap, timeout }, extra) => {
       try {
         // Auto-detect data type if not provided

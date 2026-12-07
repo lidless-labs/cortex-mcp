@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { MAX_FILE_BYTES, readAnalysisFile, formatCortexData } from "../safety.js";
 import { OBSERVABLE_DATA_TYPES } from "../targets.js";
 import { z } from "zod";
@@ -54,7 +55,7 @@ export function registerAnalyzerTools(
       limit: z.number().int().min(1).max(500).optional().describe("Maximum results for this page (1-500)"),
       offset: z.number().int().min(0).optional().describe("Number of results to skip; increase by limit for the next page"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ dataType, limit, offset }) => {
       try {
         const analyzers = await client.listAnalyzers(dataType, { limit, offset });
@@ -95,7 +96,7 @@ export function registerAnalyzerTools(
     {
       analyzerId: z.string().max(65_536).describe("The analyzer ID"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ analyzerId }) => {
       try {
         const analyzer = await client.getAnalyzer(analyzerId);
@@ -155,7 +156,7 @@ export function registerAnalyzerTools(
         .optional()
         .describe("Optional context message for the analysis"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotate({ destructive: false, openWorld: true }),
     async ({ analyzerId, dataType, data, tlp, pap, message }) => {
       try {
         const job = await client.runAnalyzer(analyzerId, {
@@ -216,7 +217,7 @@ export function registerAnalyzerTools(
         .default(2)
         .describe("Permissible Actions Protocol level (default: 2)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotate({ destructive: false, openWorld: true }),
     async ({ analyzerName, dataType, data, tlp, pap }) => {
       try {
         const analyzers = await client.listAnalyzers();
@@ -316,7 +317,7 @@ export function registerAnalyzerTools(
         .optional()
         .describe("Optional context message for the analysis"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotate({ destructive: false, openWorld: true }),
     async ({ analyzerId, filePath, fileBase64, filename, contentType, tlp, pap, message }) => {
       try {
         let content: Buffer;

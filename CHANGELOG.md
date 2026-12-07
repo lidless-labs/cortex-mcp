@@ -6,6 +6,13 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-02
+
+MCP and CLI writes require `CORTEX_MODE=write`. Destructive deletions also
+require `CORTEX_ALLOW_DESTRUCTIVE=1`. Administration and cleanup tools that
+require confirmation check it before making changes. Key rotation uses a
+credential store adapter and returns only a store reference and fingerprint.
+
 ### Added
 
 - Added `cortex_update_analyzer` to update an enabled analyzer's name,
@@ -15,10 +22,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fallback for older Cortex versions. Analyzer, user and organization lists
   support paging with `limit` and `offset`.
 
-## [1.3.4]
-
 ### Fixed
 
+- The npm package retains the published command names and TypeScript
+  declarations. The MCP executable uses its dedicated entry point.
+- Updated the locked `cross-spawn` resolution to 7.1.2.
 - Restored the published `cortexctrl` and `cortexctl` commands for status, analyzer
   listing, single-analyzer submission, job lookup and MCP stdio. Analyzer
   submission requires `CORTEX_MODE=write` and uses the MCP target policy.
@@ -84,6 +92,6 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   behind `CORTEX_ALLOW_DESTRUCTIVE`, `CORTEX_FILE_BASE_DIR`-confined file reads,
   and scoped SSL verification.
 
-[Unreleased]: https://github.com/lidless-labs/cortex-mcp/compare/v1.3.4...HEAD
-[1.3.4]: https://github.com/lidless-labs/cortex-mcp/compare/v1.3.3...v1.3.4
+[Unreleased]: https://github.com/lidless-labs/cortex-mcp/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/lidless-labs/cortex-mcp/compare/v1.3.3...v2.0.0
 [1.2.0]: https://github.com/lidless-labs/cortex-mcp/releases/tag/v1.2.0

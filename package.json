@@ -1,11 +1,12 @@
 {
   "name": "thehive-cortex-mcp",
-  "version": "1.3.4",
+  "version": "2.0.1",
   "description": "Cortex observable-analysis control CLI with an MCP adapter",
   "type": "module",
   "main": "dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
-    "cortex-mcp": "dist/index.js",
+    "cortex-mcp": "dist/mcp-bin.js",
     "cortexctrl": "dist/cli.js",
     "cortexctl": "dist/cli.js"
   },
@@ -36,7 +37,15 @@
     "soc",
     "security",
     "observable-analysis",
-    "incident-response"
+    "incident-response",
+    "cortex-mcp",
+    "soar",
+    "ioc",
+    "threat-intelligence",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "lidless-labs"
   ],
   "engines": {
     "node": ">=20.0.0"
@@ -58,5 +67,6 @@
     "dist",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "mcpName": "io.github.lidless-labs/cortex-mcp"
 }

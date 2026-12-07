@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lidless-labs/cortex-mcp",
+  "title": "Cortex Observable Analysis MCP Server",
+  "description": "Cortex MCP server for running observable analyzers and confirm-gated responders from AI clients.",
+  "version": "2.0.1",
+  "websiteUrl": "https://lidless.dev/cortex-mcp",
+  "repository": {
+    "url": "https://github.com/lidless-labs/cortex-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "thehive-cortex-mcp",
+      "version": "2.0.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "CORTEX_URL",
+          "description": "Configuration value for CORTEX_URL",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "CORTEX_API_KEY",
+          "description": "Configuration value for CORTEX_API_KEY",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

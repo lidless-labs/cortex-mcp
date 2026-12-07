@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData } from "../safety.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CortexClient } from "../client.js";
@@ -10,7 +11,7 @@ export function registerStatusTools(
     "cortex_get_status",
     "Get Cortex instance health status, version info, and configuration",
     {},
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async () => {
       try {
         const status = await client.getStatus();

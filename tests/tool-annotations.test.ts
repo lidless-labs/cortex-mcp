@@ -1,3 +1,4 @@
+import { assertToolAnnotations } from "@lidless-labs/effect-operator-kit";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { expect, it } from "vitest";
@@ -65,6 +66,7 @@ it("publishes explicit approval annotations for every Cortex tool in tools/list"
     await client.connect(clientTransport);
     const { tools, nextCursor } = await client.listTools();
 
+    assertToolAnnotations(new Map(tools.map(({ name, annotations }) => [name, annotations])));
     expect(nextCursor).toBeUndefined();
     expect(tools.map(({ name }) => name).sort()).toEqual([
       ...readOnlyTools, ...writeTools, ...approvalRequiredTools, ...idempotentApprovalRequiredTools,

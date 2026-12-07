@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData, tryFormatCortexResult } from "../safety.js";
 import { z } from "zod";
 import { toolWorkSignal, waitForToolReport } from "../tool-budget.js";
@@ -14,7 +15,7 @@ export function registerJobTools(
     {
       jobId: z.string().max(65_536).describe("The job ID to look up"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ jobId }) => {
       try {
         const job = await client.getJob(jobId);
@@ -46,7 +47,7 @@ export function registerJobTools(
     {
       jobId: z.string().max(65_536).describe("The job ID to get the report for"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ jobId }) => {
       try {
         const report = await client.getJobReport(jobId);
@@ -85,7 +86,7 @@ export function registerJobTools(
         .default(300)
         .describe("Requested wait in seconds (default: 300, max: 3600). The server may return a job ID sooner for polling."),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ jobId, timeout }) => {
       try {
         const report = await waitForToolReport(client, jobId, timeout);
@@ -164,7 +165,7 @@ export function registerJobTools(
           "Filter by status (Waiting, InProgress, Success, Failure, Deleted)",
         ),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ dataType, analyzerName, limit, status }) => {
       try {
         const must: Record<string, unknown>[] = [];
@@ -232,7 +233,7 @@ export function registerJobTools(
     {
       jobId: z.string().max(65_536).describe("The job ID to get artifacts for"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ jobId }) => {
       try {
         const artifacts = await client.getJobArtifacts(jobId);
@@ -270,7 +271,7 @@ export function registerJobTools(
           "Must be set to true to actually delete the job. Defaults to false as a safety guard.",
         ),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    annotate({ idempotent: true, openWorld: true }),
     async ({ jobId, confirm }) => {
       try {
         if (!confirm) {
@@ -334,7 +335,7 @@ export function registerJobTools(
         .default(100)
         .describe("Maximum jobs to process (default: 100)"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotate({ openWorld: true }),
     async ({ status, olderThanDays, dryRun, limit, confirm }) => {
       try {
         if (!dryRun && !confirm) throw new Error("Job cleanup requires confirm=true when dryRun=false");

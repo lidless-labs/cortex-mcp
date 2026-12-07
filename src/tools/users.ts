@@ -1,3 +1,4 @@
+import { annotate } from "@lidless-labs/effect-operator-kit";
 import { formatCortexData } from "../safety.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -14,7 +15,7 @@ export function registerUserTools(
       limit: z.number().int().min(1).max(500).optional().describe("Maximum results for this page (1-500)"),
       offset: z.number().int().min(0).optional().describe("Number of results to skip; increase by limit for the next page"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ limit, offset }) => {
       try {
         if (!client.superadminAvailable) {
@@ -68,7 +69,7 @@ export function registerUserTools(
     {
       userId: z.string().max(65_536).describe("The user login/ID"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotate({ readOnly: true, openWorld: true }),
     async ({ userId }) => {
       try {
         if (!client.superadminAvailable) {
@@ -121,7 +122,7 @@ export function registerUserTools(
       confirm: z.boolean().default(false).describe("Explicit confirmation required to create a user with roles"),
       password: z.string().max(65_536).optional().describe("Optional initial password"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotate({ openWorld: true }),
     async ({ login, name, organization, roles, password, confirm }) => {
       try {
         if (!client.superadminAvailable) {
@@ -184,7 +185,7 @@ export function registerUserTools(
       userId: z.string().max(65_536).describe("The user login/ID to renew the key for"),
       confirm: z.boolean().default(false).describe("Explicit confirmation required for key rotation"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    annotate({ openWorld: true }),
     async ({ userId, confirm }) => {
       try {
         if (!client.superadminAvailable) {
